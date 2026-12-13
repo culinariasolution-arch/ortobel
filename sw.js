@@ -1,5 +1,5 @@
 /* Ortobel · service worker: la app abre aunque no haya cobertura */
-const VERSION = 'ortobel-v11';
+const VERSION = 'ortobel-v12';
 const ARCHIVOS = ['./', 'index.html', 'app.js', 'ficha-demo.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin || e.request.method !== 'GET') return; // la API va siempre a la red
   // Red primero (para tener siempre la última versión) y, si no hay cobertura, lo guardado
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(e.request, { cache: 'no-cache' }).then(r => {
       const copia = r.clone();
       caches.open(VERSION).then(c => c.put(e.request, copia));
       return r;

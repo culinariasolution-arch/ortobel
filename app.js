@@ -827,7 +827,7 @@ function pintarRevision() {
     if (ap.tipo === 'uno') {
       const actual = ap.opciones.find(o => elegidos.has(o.codigo));
       return `<div class="panel ${marca}" data-ap="${esc(ap.id)}">${cab}
-        <select data-uno="${esc(ap.id)}"><option value="">${ap.defecto ? '— De serie: ' + esc((ap.opciones.find(o => o.codigo === ap.defecto[0]) || {}).texto || ap.defecto[0]) + ' —' : '— Sin elegir —'}</option>${ap.opciones.map(o =>
+        <select data-uno="${esc(ap.id)}"><option value="">— Sin elegir —</option>${ap.opciones.map(o =>
           `<option value="${esc(o.codigo)}" ${actual && actual.codigo === o.codigo ? 'selected' : ''}>${esc(o.texto)} · ${esc(o.codigo.replace('LEG-3101-', ''))}${o.estandar ? ' ◆' : ''}${o.precio && o.precio !== 'incl.' ? ' (' + esc(o.precio) + ')' : ''}</option>`).join('')}</select></div>`;
     }
     return `<div class="panel ${marca}" data-ap="${esc(ap.id)}">${cab}${ap.opciones.map(o =>
@@ -1064,6 +1064,10 @@ function avisosLocales(sel) {
     else res.push({ nivel: 'rojo', apartado: A.ap && A.ap.id, texto: `No compatibles: ${A.texto} (${a}) y ${B.texto} (${b}).` });
   }));
   f.apartados.forEach(ap => {
+    if (ap.tipo === 'uno' && ap.defecto && !ap.opciones.some(o => tiene(o.codigo))) {
+      const d = ap.opciones.find(o => o.codigo === ap.defecto[0]);
+      res.push({ nivel: 'amarillo', apartado: ap.id, texto: `Sin marcar: ${ap.titulo}. Si va la de serie (${d ? d.texto : ap.defecto[0]}), elígela para que quede marcada.` });
+    }
     if (ap.obligatorio && !ap.opciones.some(o => tiene(o.codigo)))
       res.push({ nivel: 'amarillo', apartado: ap.id, texto: `Falta elegir: ${ap.titulo.replace(/^\d+(\.\d+)?\.\s*/, '')}` });
   });
