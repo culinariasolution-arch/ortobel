@@ -37,11 +37,21 @@ const $ = id => document.getElementById(id);
 
 async function api(accion, datos = {}) {
   if (estado.codigo === 'demo') return apiDemo(accion, datos);
-  const r = await fetch(API_URL, {
-    method: 'POST',
-    body: JSON.stringify(Object.assign({ token: estado.codigo, accion }, datos)) // text/plain: sin preflight CORS
-  });
-  const j = await r.json();
+  let r;
+  try {
+    r = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({ token: estado.codigo, accion }, datos)) // text/plain: sin preflight CORS
+    });
+  } catch (e) {
+    throw new Error('No se puede contactar con el script (' + e.message + '). Revisa que la implementación tenga acceso "Cualquier usuario".');
+  }
+  const texto = await r.text();
+  let j;
+  try { j = JSON.parse(texto); } catch (e) {
+    throw new Error(`El script no ha devuelto datos (HTTP ${r.status}). ` +
+      (/accounts\.google|ServiceLogin|iniciar sesión|sign in/i.test(texto) ? 'Pide iniciar sesión: la implementación debe tener acceso "Cualquier usuario".' : 'Respuesta: ' + texto.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)));
+  }
   if (!j.ok) throw new Error(j.error || 'Error desconocido');
   return j;
 }
@@ -194,9 +204,11 @@ async function cargar(mostrarSpinner = true) {
     almacen.guardar('ortobel_cache', JSON.stringify(j.trabajos));
     almacen.guardar('ortobel_ajustes', JSON.stringify(j.ajustes));
     $('avisoOffline').classList.add('oculto');
+    $('avisoOffline').textContent = 'Sin conexión. Estás viendo los datos de la última vez.';
     return true;
   } catch (e) {
     if (/Código de acceso/.test(e.message)) { salir(); toast('El código de acceso no es válido'); return false; }
+    $('avisoOffline').textContent = 'No se han podido cargar los datos: ' + e.message;
     $('avisoOffline').classList.remove('oculto');
     return false;
   } finally {
