@@ -807,10 +807,13 @@ function pintarRevision() {
     ${p.resumen ? `<p style="margin:8px 0 0;font-size:14px">${esc(p.resumen)}</p>` : ''}`;
 
   // Medidas leídas de la foto
-  const m = p.medidas || {};
+  const m = Object.assign({}, p.medidas || {});
+  const notas = [].concat(m.anotaciones || []).filter(Boolean);
+  delete m.anotaciones;
   const filas = Object.keys(m).filter(k => m[k] !== '' && m[k] !== null)
     .map(k => `<div><span>${esc(NOMBRE_MEDIDA[k] || k)}:</span> <b>${esc(m[k])}</b></div>`).join('');
-  $('revMedidas').innerHTML = '<h2>Medidas leídas de la foto</h2>' + (filas ? `<div class="medidas">${filas}</div>` : '<p class="aviso">Sin medidas.</p>');
+  $('revMedidas').innerHTML = '<h2>Medidas leídas de la foto</h2>' + (filas ? `<div class="medidas">${filas}</div>` : '<p class="aviso">Sin medidas.</p>')
+    + (notas.length ? `<h2 style="margin-top:14px">Anotaciones a mano</h2><ul class="anotaciones">${notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '');
 
   // Avisos: los de la lectura + los que calcula la app
   pintarAvisosRevision();
