@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F766E">
+<title>Ortobel</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{
+  --p:#0F766E; --p-claro:#2DD4BF; --fondo:#F0FDFA; --texto:#134E4A; --gris:#5E6B6A; --borde:#CDE7E2; --blanco:#fff;
+  --ambar:#BA7517; --ambar-bg:#FAEEDA; --ambar-tx:#633806;
+  --azul:#185FA5; --azul-bg:#E6F1FB;
+  --oliva:#3B6D11; --oliva-bg:#EAF3DE;
+  --rojo:#A32D2D; --rojo-bg:#FCEBEB;
+  --violeta:#534AB7; --violeta-bg:#EEEDFE;
+  --radio:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:16px;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--p);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;font-weight:600;margin:0;flex:1;letter-spacing:.3px}
+header button{background:transparent;border:0;color:#fff;font-size:22px;width:40px;height:40px;border-radius:50%;cursor:pointer}
+header button:active{background:rgba(255,255,255,.15)}
+main{padding:12px 12px 100px;max-width:720px;margin:0 auto}
+.oculto{display:none!important}
+.resumen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.resumen div{background:var(--blanco);border:1px solid var(--borde);border-radius:var(--radio);padding:10px 12px}
+.resumen b{display:block;font-size:22px}
+.resumen span{font-size:13px;color:var(--gris)}
+.resumen .alerta{border-color:var(--rojo);background:var(--rojo-bg);color:var(--rojo)}
+.resumen .alerta span{color:var(--rojo)}
+.filtros{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+.filtros button{flex:none;border:1px solid var(--borde);background:var(--blanco);border-radius:20px;padding:7px 14px;font-size:14px;cursor:pointer}
+.filtros button.activo{background:var(--p);border-color:var(--p);color:#fff}
+.buscar{width:100%;border:1px solid var(--borde);border-radius:var(--radio);padding:11px 12px;background:var(--blanco);margin-bottom:10px}
+.tarjeta{background:var(--blanco);border:1px solid var(--borde);border-radius:var(--radio);padding:12px 14px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:flex-start}
+.tarjeta:active{background:#F7FFFD}
+.tarjeta .info{flex:1;min-width:0}
+.tarjeta .titulo{font-weight:600;font-size:16px}
+.tarjeta .sub{font-size:14px;color:var(--gris);margin-top:2px}
+.tarjeta .pend{font-size:13px;color:var(--ambar-tx);margin-top:6px}
+.tarjeta .id{font-size:12px;color:var(--gris)}
+.dias{flex:none;min-width:46px;text-align:center;border-radius:10px;padding:6px 4px;background:#EEF7F5;color:var(--texto);font-size:12px;line-height:1.1}
+.dias b{display:block;font-size:18px}
+.dias.ambar{background:var(--ambar-bg);color:var(--ambar-tx)}
+.dias.rojo{background:var(--rojo-bg);color:var(--rojo)}
+.estado{display:inline-block;font-size:12px;padding:3px 9px;border-radius:8px;margin-top:6px;font-weight:500}
+.e-medidas{background:var(--violeta-bg);color:var(--violeta)}
+.e-pendiente{background:var(--ambar-bg);color:var(--ambar-tx)}
+.e-revisar{background:#E1F5EE;color:var(--p)}
+.e-enviado{background:var(--azul-bg);color:var(--azul)}
+.e-recibido{background:#E9EEF5;color:#2C4A6E}
+.e-entregado{background:var(--oliva-bg);color:var(--oliva)}
+.vacio{text-align:center;color:var(--gris);padding:40px 20px}
+.fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:60px;height:60px;border-radius:50%;border:0;background:var(--p);color:#fff;font-size:32px;box-shadow:0 4px 14px rgba(15,118,110,.35);cursor:pointer;z-index:6}
+.panel{background:var(--blanco);border:1px solid var(--borde);border-radius:var(--radio);padding:14px;margin-bottom:12px}
+.panel h2{font-size:15px;margin:0 0 10px;color:var(--gris);font-weight:600}
+label{display:block;font-size:13px;color:var(--gris);margin:10px 0 4px}
+input,select,textarea{width:100%;border:1px solid var(--borde);border-radius:10px;padding:11px 12px;background:#FBFEFD}
+textarea{min-height:70px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-color:var(--p)}
+.fila{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-weight:600;font-size:16px;cursor:pointer;margin-top:10px;text-align:center;text-decoration:none}
+.btn-p{background:var(--p);color:#fff}
+.btn-s{background:#E1F5EE;color:var(--p)}
+.btn-azul{background:var(--azul);color:#fff}
+.btn:disabled{opacity:.5}
+.pasos{display:flex;gap:4px;margin:4px 0 12px}
+.pasos div{flex:1;height:6px;border-radius:3px;background:#DCEDEA}
+.pasos div.hecho{background:var(--p)}
+.fechas{font-size:14px;line-height:1.8}
+.fechas span{color:var(--gris)}
+.estados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.estados button{border:1px solid var(--borde);background:#FBFEFD;border-radius:10px;padding:10px 6px;font-size:14px;cursor:pointer}
+.estados button.actual{background:var(--p);color:#fff;border-color:var(--p)}
+.boton-foto{margin-top:0;color:var(--p);font-size:16px}
+.galeria{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.galeria a,.galeria div{position:relative;display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#E1F5EE;color:var(--p);font-size:11px;text-decoration:none}
+.galeria img{width:100%;height:100%;object-fit:cover;display:block}
+.galeria .sin{display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;height:100%}
+.galeria .subiendo{position:absolute;inset:0;background:rgba(255,255,255,.65);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px}
+.propuesta{display:inline-block;font-size:12px;padding:3px 9px;border-radius:8px;margin:6px 0 0 6px;font-weight:600;background:#E1F5EE;color:var(--p)}
+.propuesta.lista{background:var(--p);color:#fff}
+.av{border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:14px;border:1px solid}
+.av.amarillo{background:var(--ambar-bg);color:var(--ambar-tx);border-color:#EFC98A}
+.av.rojo{background:var(--rojo-bg);color:var(--rojo);border-color:#F09595}
+.av.azul{background:var(--azul-bg);color:var(--azul);border-color:#B5D4F4}
+.av b{display:block;font-size:13px}
+.panel.marcado{border:2px solid #EFC98A;background:#FFFCF5}
+.panel.rojo{border:2px solid #F09595;background:#FFF8F8}
+.medidas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;font-size:14px}
+.medidas span{color:var(--gris)}
+.opc{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #EEF6F4;font-size:14px}
+.opc:first-of-type{border-top:0}
+.opc input{width:20px;height:20px;flex:none;margin-top:1px}
+.opc small{display:block;color:var(--gris);font-size:12px}
+.nota-ap{font-size:12px;color:var(--gris);margin:-4px 0 6px}
+.otro{margin-top:6px}
+.aviso{font-size:13px;color:var(--gris);margin-top:6px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:var(--texto);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90%;text-align:center}
+.cargando{position:fixed;inset:0;background:rgba(240,253,250,.6);display:flex;align-items:center;justify-content:center;z-index:15}
+.spinner{width:36px;height:36px;border:4px solid #CDE7E2;border-top-color:var(--p);border-radius:50%;animation:g 0.8s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+.login{max-width:420px;margin:60px auto;text-align:center}
+.login img{width:84px;height:84px;border-radius:20px}
+.login h2{margin:16px 0 4px}
+.login p{color:var(--gris);font-size:14px}
+.banner-demo{background:var(--violeta-bg);color:var(--violeta);font-size:13px;padding:8px 14px;text-align:center}
+.banner-demo button{border:1px solid var(--violeta);background:transparent;color:var(--violeta);border-radius:8px;padding:3px 10px;font-size:13px;margin-left:4px;cursor:pointer}
+.offline{background:var(--ambar-bg);color:var(--ambar-tx);font-size:13px;padding:8px 12px;border-radius:10px;margin-bottom:10px}
+  #protPaginas .pag{position:relative;margin:0 0 12px;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.15);background:#fff}
+  #protPaginas .pag img{display:block;width:100%;height:auto}
+  #protPaginas .pag svg{position:absolute;inset:0;width:100%;height:100%}
+  .tabla-tallas{overflow-x:auto;margin-top:6px}
+  .tabla-tallas table{border-collapse:collapse;font-size:13px}
+  .tabla-tallas th{padding:4px 6px;color:#4a6b68;font-weight:600}
+  .tabla-tallas td{padding:2px}
+  .talla{min-width:52px;padding:8px 4px;border:1px solid #9fd3cf;border-radius:8px;background:#e8f6f5;font:inherit;font-weight:600;color:#0d5c57}
+  .talla small{display:block;font-weight:400;font-size:10px}
+  .talla.sel{background:#0e7c74;color:#fff;border-color:#0e7c74}
+  .vinc{color:var(--primario,#0e7c74);font-weight:600}
+  .enlace-trabajo{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:10px 12px;margin:0 0 8px;border:1px solid #cfe9e6;border-radius:10px;background:#f3fbfa;font:inherit;color:inherit}
+  .enlace-trabajo span{color:#5b7b78;font-size:13px}
+  #panelVinculo h2+.btn{margin-top:4px}
+  .medidas-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  .medidas-edit label{margin:0;font-size:13px}
+  .medidas-edit span{display:block;min-height:2.4em}
+  .medidas-edit input{margin-top:2px}
+  .hoja-taller{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .hoja-taller h3{margin:0;font-size:19px}
+  .hoja-taller h4{margin:16px 0 6px;color:#0e7c74;text-transform:uppercase;font-size:13px;border-bottom:1px solid #0e7c74;padding-bottom:3px}
+  .hoja-taller table{width:100%;border-collapse:collapse;font-size:15px}
+  .hoja-taller td{padding:4px 0}
+  .hoja-taller td:last-child{text-align:right}
+</style>
+</head>
+<body>
+
+<header>
+  <button id="btnAtras" class="oculto" aria-label="Volver">‹</button>
+  <h1 id="titulo">Ortobel</h1>
+  <button id="btnRecargar" aria-label="Actualizar">⟳</button>
+</header>
+
+<div id="bannerDemo" class="banner-demo oculto">Modo prueba: datos de ejemplo que solo existen en este dispositivo. <button id="btnReiniciarDemo">Reiniciar</button> <button id="btnSalirDemo">Salir</button></div>
+<main>
+  <!-- Pantalla: acceso -->
+  <section id="vLogin" class="oculto">
+    <div class="login">
+      <img src="icons/icon-192.png" alt="">
+      <h2>Ortobel</h2>
+      <p>Introduce el código de acceso. Solo hay que hacerlo una vez en este móvil.</p>
+      <input id="inCodigo" type="password" placeholder="Código de acceso" autocomplete="off">
+      <button class="btn btn-p" id="btnEntrar">Entrar</button>
+      <button class="btn btn-s" id="btnProbar">Probar con datos de ejemplo</button>
+    </div>
+  </section>
+
+  <!-- Pantalla: lista -->
+  <section id="vLista" class="oculto">
+    <div id="avisoOffline" class="offline oculto">Sin conexión. Estás viendo los datos de la última vez.</div>
+    <div class="resumen" id="resumen"></div>
+    <input class="buscar" id="inBuscar" type="search" placeholder="Buscar por iniciales, modelo o código">
+    <div class="filtros" id="filtros">
+      <button data-f="activos" class="activo">Activos</button>
+      <button data-f="sinEnviar">Sin enviar</button>
+      <button data-f="enviados">Enviados</button>
+      <button data-f="entregados">Entregados</button>
+      <button data-f="todos">Todos</button>
+    </div>
+    <div id="lista"></div>
+  </section>
+
+  <!-- Pantalla: nuevo / detalle -->
+  <section id="vFicha" class="oculto">
+    <div id="fichaCabecera"></div>
+
+    <div class="panel">
+      <h2>Datos del trabajo</h2>
+      <div class="fila">
+        <div><label for="fIniciales">Iniciales del paciente *</label><input id="fIniciales" maxlength="6" autocapitalize="characters" placeholder="JLM"></div>
+        <div><label for="fFechaToma">Fecha de toma de medidas</label><input id="fFechaToma" type="date"></div>
+      </div>
+      <label for="fProducto">Producto</label>
+      <select id="fProducto">
+        <option>Silla de ruedas</option><option>DAFO</option><option>Manga</option><option>Asiento a medida</option><option>Respaldo a medida</option><option>Respaldo</option><option>Otro</option>
+      </select>
+      <label for="fProveedorSel">Proveedor</label>
+      <select id="fProveedorSel"></select>
+      <input id="fProveedor" class="oculto otro" placeholder="Escribe el proveedor nuevo">
+      <label for="fModeloSel">Modelo</label>
+      <select id="fModeloSel"></select>
+      <input id="fModelo" class="oculto otro" placeholder="Escribe el modelo nuevo">
+      <p class="aviso" id="avisoCatalogo"></p>
+    </div>
+
+    <div class="panel oculto" id="panelVinculo"></div>
+
+    <div class="panel oculto" id="panelProtocolo">
+      <h2 id="tituloProtocolo">Protocolo del proveedor</h2>
+      <p class="aviso" id="textoProtocolo" style="margin-top:0"></p>
+      <button class="btn btn-p oculto" id="btnRevisar">Revisar propuesta</button>
+      <a class="btn btn-s oculto" id="btnVerProtocolo" target="_blank" rel="noopener">Abrir protocolo generado</a>
+    </div>
+
+    <div class="panel">
+      <h2>Fotos de la toma de medidas</h2>
+      <label class="btn btn-s boton-foto" for="inFoto">Hacer o elegir foto</label>
+      <input id="inFoto" type="file" accept="image/*" multiple class="oculto">
+      <div class="galeria" id="galeria"></div>
+      <p class="aviso" id="avisoFotos"></p>
+    </div>
+
+    <div class="panel">
+      <h2>Seguimiento</h2>
+      <label for="fPendiente">Pendiente de</label>
+      <input id="fPendiente" placeholder="Elegir ruedas y color con el paciente">
+      <label for="fPreferencias">Preferencias del paciente</label>
+      <textarea id="fPreferencias" placeholder="Prefiere ruedas grandes"></textarea>
+      <label for="fNotas">Notas</label>
+      <textarea id="fNotas"></textarea>
+    </div>
+
+    <div class="panel" id="panelEstado">
+      <h2>Estado</h2>
+      <div class="pasos" id="pasos"></div>
+      <div class="estados" id="estados"></div>
+      <div class="fechas" id="fechas" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel oculto" id="panelEnvio">
+      <h2 id="tituloEnvio">Enviar a oficina</h2>
+      <button class="btn btn-azul" id="btnEnviarOficina">Preparar correo a oficina</button>
+      <p class="aviso" id="avisoEnvio">Se abre tu correo con el destinatario y el asunto puestos. Adjunta el protocolo y envía: la app lo marcará como enviado sola.</p>
+      <button class="btn btn-s" id="btnMarcarEnviado">Ya lo he enviado, marcar como enviado</button>
+    </div>
+
+    <a class="btn btn-s oculto" id="btnCarpeta" target="_blank" rel="noopener">Abrir carpeta en Drive</a>
+    <button class="btn btn-p" id="btnGuardar">Guardar</button>
+  </section>
+  <!-- Pantalla: revisión de la propuesta -->
+  <section id="vProtocolo" class="oculto">
+    <div class="panel"><b id="protTitulo">Protocolo generado</b><p class="aviso" id="protNota" style="margin:6px 0 0">Las X azules son las opciones marcadas. Desliza para ver todas las páginas.</p></div>
+    <div id="protPaginas"></div>
+  </section>
+
+  <section id="vRevision" class="oculto">
+    <div id="revCabecera" class="panel"></div>
+    <div id="revAvisos"></div>
+    <div class="panel" id="revMedidas"></div>
+    <div id="revApartados"></div>
+    <button class="btn btn-s" id="btnGuardarRevision">Guardar revisión</button>
+    <button class="btn btn-p" id="btnGenerar">Generar protocolo</button>
+    <p class="aviso" style="text-align:center">El PDF se guarda en la carpeta del trabajo y el trabajo pasa a "Listo para revisar".</p>
+  </section>
+</main>
+
+<button class="fab oculto" id="fab" aria-label="Nuevo trabajo">+</button>
+<div class="cargando oculto" id="cargando"><div class="spinner"></div></div>
+
+<script src="ficha-demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
