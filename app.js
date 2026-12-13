@@ -815,8 +815,8 @@ function pintarRevision() {
     if (ap.tipo === 'uno') {
       const actual = ap.opciones.find(o => elegidos.has(o.codigo));
       return `<div class="panel ${marca}" data-ap="${esc(ap.id)}">${cab}
-        <select data-uno="${esc(ap.id)}"><option value="">— Sin elegir —</option>${ap.opciones.map(o =>
-          `<option value="${esc(o.codigo)}" ${actual && actual.codigo === o.codigo ? 'selected' : ''}>${esc(o.texto)} · ${esc(o.codigo.replace('LEG-3101-', ''))}${o.precio && o.precio !== 'incl.' ? ' (' + esc(o.precio) + ')' : ''}</option>`).join('')}</select></div>`;
+        <select data-uno="${esc(ap.id)}"><option value="">${ap.defecto ? '— De serie: ' + esc((ap.opciones.find(o => o.codigo === ap.defecto[0]) || {}).texto || ap.defecto[0]) + ' —' : '— Sin elegir —'}</option>${ap.opciones.map(o =>
+          `<option value="${esc(o.codigo)}" ${actual && actual.codigo === o.codigo ? 'selected' : ''}>${esc(o.texto)} · ${esc(o.codigo.replace('LEG-3101-', ''))}${o.estandar ? ' ◆' : ''}${o.precio && o.precio !== 'incl.' ? ' (' + esc(o.precio) + ')' : ''}</option>`).join('')}</select></div>`;
     }
     return `<div class="panel ${marca}" data-ap="${esc(ap.id)}">${cab}${ap.opciones.map(o =>
       `<label class="opc"><input type="checkbox" data-varios="${esc(ap.id)}" value="${esc(o.codigo)}" ${elegidos.has(o.codigo) ? 'checked' : ''}>
@@ -1034,6 +1034,23 @@ function avisosLocales(sel) {
     return res;
   }
   const tiene = c => sel.codigos.includes(c);
+  // Incompatibilidades del proveedor (NC): con lo elegido y con lo que va de serie si no se cambia
+  const porCodigo = {};
+  f.apartados.forEach(ap => ap.opciones.forEach(o => { porCodigo[o.codigo] = Object.assign({ ap }, o); }));
+  const deSerie = [];
+  f.apartados.forEach(ap => { if (ap.tipo === 'uno' && ap.defecto && !ap.opciones.some(o => tiene(o.codigo))) deSerie.push(...ap.defecto); });
+  const efectivos = sel.codigos.concat(deSerie);
+  const choca = (a, b) => ((porCodigo[a] || {}).nc || []).includes(b) || ((porCodigo[b] || {}).nc || []).includes(a);
+  const vistos = new Set();
+  sel.codigos.forEach(a => efectivos.forEach(b => {
+    if (a === b || !choca(a, b)) return;
+    const clave = [a, b].sort().join('|');
+    if (vistos.has(clave)) return;
+    vistos.add(clave);
+    const A = porCodigo[a] || { texto: a }, B = porCodigo[b] || { texto: b };
+    if (deSerie.includes(b)) res.push({ nivel: 'amarillo', apartado: B.ap && B.ap.id, texto: `${A.texto} (${a}) no es compatible con la opción de serie ${B.texto} (${b}): elige otra en «${B.ap ? B.ap.titulo : ''}».` });
+    else res.push({ nivel: 'rojo', apartado: A.ap && A.ap.id, texto: `No compatibles: ${A.texto} (${a}) y ${B.texto} (${b}).` });
+  }));
   f.apartados.forEach(ap => {
     if (ap.obligatorio && !ap.opciones.some(o => tiene(o.codigo)))
       res.push({ nivel: 'amarillo', apartado: ap.id, texto: `Falta elegir: ${ap.titulo.replace(/^\d+(\.\d+)?\.\s*/, '')}` });
@@ -1101,7 +1118,7 @@ function posicionesMarcas(ficha, seleccion) {
   }
   (seleccion.codigos || []).forEach(codigo => {
     ficha.apartados.forEach(ap => ap.opciones.forEach(op => {
-      if (op.codigo === codigo && !usados.has(codigo + ap.id)) { marcas.push(op.marca); usados.add(codigo + ap.id); }
+      if (op.codigo === codigo && op.marca && !usados.has(codigo + ap.id)) { marcas.push(op.marca); usados.add(codigo + ap.id); }
     }));
   });
   const x = ficha.casillas_extra || {};
@@ -1148,7 +1165,20 @@ async function generarProtocolo() {
     const doc = await PDFLib.PDFDocument.load(base64ABytes(base.datos));
     const paginas = doc.getPages(), azul = PDFLib.rgb(0.09, 0.2, 0.75);
     const negrita = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    let form = null;
+    try { form = f.rellenable ? doc.getForm() : null; } catch (e) { form = null; }
+    // Datos de cabecera (iniciales, número de pedido = código ORT, fecha, peso)
+    const peso = (estado.revision.propuesta.medidas || {}).peso;
+    const hoy = new Date();
+    const valores = { iniciales: t.iniciales, id: t.id, fecha: `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`, peso: peso ? String(peso).replace(/\s*kg/i, '') : '' };
+    (f.rotulos || []).forEach(r => {
+      const texto = String(r.valor).replace(/\{(\w+)\}/g, (_, k) => valores[k] || '');
+      if (texto.trim()) paginas[r.pag - 1].drawText(texto, { x: r.x, y: paginas[r.pag - 1].getHeight() - r.y, size: r.tamano || 9, font: negrita, color: azul });
+    });
     posicionesMarcas(f, sel).forEach(m => {
+      if (m.tipo === 'casilla' && form) {
+        try { form.getCheckBox(m.campo).check(); return; } catch (e) { /* si la casilla falla, se pinta la X */ }
+      }
       const p = paginas[m.pag - 1], H = p.getHeight(), y = H - m.y, d = 3.6;
       if (m.tipo === 'recuadro') {
         p.drawRectangle({ x: m.x, y: H - m.y - m.h, width: m.w, height: m.h, borderColor: azul, borderWidth: 1.8 });
