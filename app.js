@@ -12,8 +12,8 @@ const CLASE_ESTADO = {
 // localStorage puede no estar disponible (modo privado, vistas incrustadas): nunca debe romper la app
 const almacen = {
   leer(k, def) { try { const v = localStorage.getItem(k); return v === null ? def : v; } catch (e) { return def; } },
-  guardar(k, v) { try { almacen.guardar(k, v); } catch (e) {} },
-  borrar(k) { try { almacen.borrar(k); } catch (e) {} }
+  guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  borrar(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
 const estado = {
