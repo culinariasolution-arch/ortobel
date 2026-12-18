@@ -48,6 +48,7 @@ main{padding:12px 12px 100px;max-width:720px;margin:0 auto}
 .otra summary{cursor:pointer;color:var(--p);font-weight:600;font-size:14px;padding:6px 0}
 .docs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .docs .btn{margin-top:6px}
+.enlace-hoja{display:block;text-align:center;font-size:14px;font-weight:600;color:var(--p);text-decoration:none;padding:8px 0 4px}
 .resumen b{display:block;font-size:22px}
 .resumen span{font-size:13px;color:var(--gris)}
 .resumen .alerta{border-color:var(--rojo);background:var(--rojo-bg);color:var(--rojo)}
@@ -186,6 +187,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
     <div id="avisoOffline" class="offline oculto">Sin conexión. Estás viendo los datos de la última vez.</div>
     <div class="resumen" id="resumen"></div>
     <input class="buscar" id="inBuscar" type="search" placeholder="Buscar por iniciales, modelo o código">
+    <a class="enlace-hoja" href="hoja-medidas.pdf" target="_blank" rel="noopener">🖨️ Imprimir hoja de toma de medidas</a>
     <div class="filtros oculto" id="filtros">
       <button data-f="activos" class="activo">Activos</button>
       <button data-f="sinEnviar">Sin enviar</button>
@@ -232,6 +234,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
     <div class="panel">
       <h2>Fotos de la toma de medidas</h2>
       <label class="btn btn-s boton-foto" for="inFoto">Hacer o elegir foto</label>
+      <a class="enlace-hoja" href="hoja-medidas.pdf" target="_blank" rel="noopener">🖨️ Imprimir hoja de toma de medidas en blanco</a>
       <input id="inFoto" type="file" accept="image/*" multiple class="oculto">
       <div class="galeria" id="galeria"></div>
       <p class="aviso" id="avisoFotos"></p>
