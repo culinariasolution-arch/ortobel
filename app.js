@@ -211,7 +211,7 @@ function apiDemo(accion, d) {
     (estado.fotosDemo[d.id] = estado.fotosDemo[d.id] || []).push(f);
     return { ok: true, foto: f };
   }
-  if (accion === 'listarFotos') return { ok: true, fotos: (estado.fotosDemo[d.id] || []).slice() };
+  if (accion === 'listarFotos') return { ok: true, fotos: (estado.fotosDemo[d.id] || []).filter(f => /^data:image/.test(f.url)) };
   const pasar = (t, e) => { t.estado = e; t.actualizado = ahora(); guardarBd(); return { ok: true, trabajo: t }; };
   if (accion === 'elegirSilla') {
     const t = buscar(d.id); t.modelo = d.modelo; t.proveedor = d.proveedor || t.proveedor; aprender(t);
@@ -251,6 +251,7 @@ async function cargar(mostrarSpinner = true) {
     almacen.guardar('ortobel_ajustes', JSON.stringify(j.ajustes));
     $('avisoOffline').classList.add('oculto');
     $('avisoOffline').textContent = 'Sin conexión. Estás viendo los datos de la última vez.';
+    reintentarTomas();
     return true;
   } catch (e) {
     if (/Código de acceso/.test(e.message)) { salir(); toast('La contraseña no es correcta'); return false; }
@@ -311,7 +312,7 @@ function claseDias(t, dias) {
 // ─────────────── Navegación ───────────────
 
 function mostrar(vista) {
-  ['vLogin', 'vLista', 'vFicha', 'vRevision', 'vProtocolo'].forEach(v => $(v).classList.toggle('oculto', v !== vista));
+  ['vLogin', 'vLista', 'vFicha', 'vRevision', 'vProtocolo', 'vToma'].forEach(v => $(v).classList.toggle('oculto', v !== vista));
   $('fab').classList.toggle('oculto', vista !== 'vLista');
   $('btnAtras').classList.toggle('oculto', vista === 'vLogin' || vista === 'vLista');
   $('btnRecargar').classList.toggle('oculto', vista === 'vLogin');
@@ -327,6 +328,12 @@ function salir() {
 }
 
 window.addEventListener('popstate', () => {
+  if (!$('vToma').classList.contains('oculto')) {
+    mostrar('vFicha');
+    $('titulo').textContent = estado.actual ? `${estado.actual.iniciales} · ${estado.actual.id}` : 'Nuevo trabajo';
+    pintarResumenToma();
+    return;
+  }
   if (!$('vRevision').classList.contains('oculto') || !$('vProtocolo').classList.contains('oculto')) {
     mostrar('vFicha');
     if (estado.actual) { $('titulo').textContent = `${estado.actual.iniciales} · ${estado.actual.id}`; pintarPanelProtocolo(estado.actual); }
@@ -490,6 +497,7 @@ function abrirFicha(t, padre) {
   if (nuevo && padre) $('titulo').textContent = 'Nueva pieza para ' + padre.id;
   estado.fotosPendientes = [];
   cargarFotos(t);
+  pintarResumenToma();
   pintarPanelProtocolo(t);
   pintarCircuito(t);
   mostrar('vFicha');
@@ -513,7 +521,7 @@ async function pintarCircuito(t) {
       'Silla elegida': 'Claude está rellenando el protocolo de la silla elegida y preparando el análisis. Te avisará cuando esté.',
       'Cambios pedidos': 'Claude está haciendo los cambios que has pedido. Te avisará cuando esté.'
     };
-    panel.innerHTML = cab('Está con Claude', textos[e] + (e === 'Medidas subidas' ? ' Si aún no has subido la foto de la hoja de medidas, hazlo abajo.' : ''));
+    panel.innerHTML = cab('Está con Claude', textos[e] + (e === 'Medidas subidas' ? ' Si aún no has subido la foto de la hoja o rellenado la toma en la app, hazlo abajo.' : ''));
     return;
   }
   if (['Enviado', 'Recibido', 'Entregado'].indexOf(e) >= 0) {
@@ -710,6 +718,7 @@ async function guardar() {
       const fotos = estado.fotosPendientes;
       estado.fotosPendientes = [];
       if (fotos.length) subirFotos(j.trabajo.id, fotos); // sigue en segundo plano
+      tomaTrasCrear(j.trabajo); // si se rellenó la toma en la app antes de crear el trabajo
     }
     guardarCache();
     history.back();
@@ -1380,6 +1389,13 @@ $('btnAtras').addEventListener('click', () => history.back());
 $('fab').addEventListener('click', () => abrirFicha(null));
 $('btnGuardar').addEventListener('click', guardar);
 $('inFoto').addEventListener('change', alElegirFotos);
+$('btnToma').addEventListener('click', () => abrirToma(estado.actual));
+
+function pintarResumenToma() {
+  const r = resumenToma(estado.actual);
+  $('resumenToma').textContent = r ? 'Toma en la app: ' + r : '';
+  $('btnToma').textContent = r ? 'Ver o completar la toma en la app' : 'Rellenar la toma en la app';
+}
 $('btnRevisar').addEventListener('click', abrirRevision);
 $('btnGuardarRevision').addEventListener('click', () => guardarRevision().catch(e => toast('No se ha podido guardar: ' + e.message)));
 $('btnGenerar').addEventListener('click', generarProtocolo);
