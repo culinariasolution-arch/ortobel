@@ -14,6 +14,13 @@ const TOMA_MEDIDAS = [
 ];
 const TOMA_CLAVE = ['B', 'E', 'F', 'J']; // sin estas no se puede proponer silla
 
+// Dónde va el recuadro de cada letra en el dibujo (centro, en % del dibujo). Sacado de hoja-medidas.pdf;
+// B y C algo separadas para que quepan los recuadros grandes del móvil.
+const TOMA_DIBUJO = {
+  lado: { img: 'medidas-lado.png', ancho: 268, alto: 242, letras: { A: [11.2, 15.0], B: [11.2, 36], C: [25.4, 57], D: [65.7, 51.4], E: [52.3, 73.7], F: [90.3, 78.7], K: [64.9, 91.1] } },
+  frente: { img: 'medidas-frente.png', ancho: 140, alto: 220, letras: { G: [50, 30.6], H: [50, 46.1], I: [50, 65.2], J: [50, 87.9] } }
+};
+
 // [id, etiqueta, opciones, varias]
 const TOMA_DATOS = [
   ['paciente', 'Paciente', ['Adulto', 'Niño en crecimiento']],
@@ -104,9 +111,14 @@ function abrirToma(t, repintando) {
     </div>
     <div class="panel">
       <h2>Medidas (cm)</h2>
-      <div class="medidas-toma">${TOMA_MEDIDAS.map(([k, n, s]) => `
-        <label class="num${TOMA_CLAVE.indexOf(k) >= 0 ? ' clave' : ''}"><b>${k}</b><span>${n}${s ? `<small>${s}</small>` : ''}</span>
-          <input inputmode="decimal" data-med="${k}" value="${esc(m[k] || '')}"><em>cm</em></label>`).join('')}
+      <div class="medida-actual" id="medidaActual">Toca un recuadro del dibujo y escribe la medida en cm</div>
+      <div class="dibujo-medidas">${['lado', 'frente'].map(f => {
+        const fig = TOMA_DIBUJO[f];
+        return `<div class="fig-${f}" style="aspect-ratio:${fig.ancho}/${fig.alto}"><img src="${fig.img}" alt="Dibujo ${f === 'lado' ? 'de lado' : 'de frente'}" draggable="false">${
+          Object.entries(fig.letras).map(([k, [x, y]]) => `<label class="caja${TOMA_CLAVE.indexOf(k) >= 0 ? ' clave' : ''}" style="left:${x}%;top:${y}%"><b>${k}</b><input class="${m[k] !== '' && m[k] != null ? 'llena' : ''}" inputmode="decimal" enterkeyhint="next" placeholder="cm" aria-label="${k} ${esc(TOMA_MEDIDAS.find(z => z[0] === k)[1])}" data-med="${k}" value="${esc(m[k] || '')}"></label>`).join('')}</div>`;
+      }).join('')}</div>
+      <div class="leyenda-medidas">${TOMA_MEDIDAS.map(([k, n, s]) => `
+        <button type="button" data-ir="${k}"${TOMA_CLAVE.indexOf(k) >= 0 ? ' class="clave"' : ''}><b>${k}</b><span>${n}${s ? `<small>${s}</small>` : ''}</span><i data-valor="${k}">${m[k] !== '' && m[k] != null ? esc(m[k]) : '–'}</i></button>`).join('')}
       </div>
       <div class="sub-chips"><span>F medido</span>${chips('otros', 'calzado', ['Calzado', 'Descalzo'], false, o.calzado)}</div>
       <div class="sub-chips"><span>Medido en</span>${chips('otros', 'medidoEn', ['Su silla', 'Silla / sillón', 'Cama'], false, o.medidoEn)}</div>
@@ -131,7 +143,29 @@ function abrirToma(t, repintando) {
     <p class="aviso" style="text-align:center" id="tomaEstado">${esc(estadoTomaTexto(d))}</p>`;
 
   const v = $('vToma');
-  v.querySelectorAll('input[data-med]').forEach(i => i.addEventListener('input', () => { d.medidas[i.dataset.med] = numero(i.value); cambiada(); }));
+  const cab = $('medidaActual'), fijarCab = () => { const h = document.querySelector('header'); cab.style.top = (h ? h.offsetHeight : 0) + 'px'; };
+  fijarCab();
+  v.querySelectorAll('input[data-med]').forEach(i => {
+    const k = i.dataset.med;
+    i.addEventListener('input', () => {
+      d.medidas[k] = numero(i.value);
+      i.classList.toggle('llena', i.value.trim() !== '');
+      const val = v.querySelector(`[data-valor="${k}"]`); if (val) val.textContent = i.value.trim() || '–';
+      cambiada();
+    });
+    i.addEventListener('focus', () => { fijarCab(); marcarMedida(k); });
+    i.addEventListener('blur', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset.med) marcarMedida(null); }, 0));
+    i.addEventListener('keydown', e => { // "Siguiente" en el teclado: pasa a la letra siguiente
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const orden = TOMA_MEDIDAS.map(z => z[0]), sig = orden[orden.indexOf(k) + 1];
+      if (sig) v.querySelector(`input[data-med="${sig}"]`).focus(); else i.blur();
+    });
+  });
+  v.querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => {
+    const i = v.querySelector(`input[data-med="${b.dataset.ir}"]`);
+    i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true });
+  }));
   v.querySelectorAll('input[data-otro]').forEach(i => i.addEventListener('input', () => {
     d.otros[i.dataset.otro] = ['peso', 'estatura', 'edad', 'puerta'].indexOf(i.dataset.otro) >= 0 ? numero(i.value) : i.value.trim(); cambiada();
   }));
@@ -160,6 +194,16 @@ function abrirToma(t, repintando) {
       if (cambio && toma.id === t.id && !$('vToma').classList.contains('oculto')) { abrirToma(t, true); toast('Toma actualizada con la última versión'); }
     });
   }
+}
+
+/** Resalta la letra que se está escribiendo en el dibujo y en la leyenda, y dice arriba qué es. */
+function marcarMedida(k) {
+  const v = $('vToma');
+  v.querySelectorAll('.leyenda-medidas button').forEach(b => b.classList.toggle('activa', b.dataset.ir === k));
+  const z = TOMA_MEDIDAS.find(x => x[0] === k), cab = $('medidaActual');
+  if (!cab) return;
+  cab.classList.toggle('activa', !!z);
+  cab.innerHTML = z ? `<b>${z[0]}</b> ${esc(z[1])}${z[2] ? ` <small>· ${esc(z[2])}</small>` : ''}` : 'Toca un recuadro del dibujo y escribe la medida en cm';
 }
 
 function numero(s) {
