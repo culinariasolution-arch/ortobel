@@ -1,5 +1,5 @@
 /* Ortobel · service worker: la app abre aunque no haya cobertura */
-const VERSION = 'ortobel-v14c';
+const VERSION = 'ortobel-v14d';
 const ARCHIVOS = ['./', 'index.html', 'app.js', 'relleno.js', 'ficha-demo.js', 'hoja-medidas.pdf', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

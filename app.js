@@ -253,7 +253,7 @@ async function cargar(mostrarSpinner = true) {
     $('avisoOffline').textContent = 'Sin conexión. Estás viendo los datos de la última vez.';
     return true;
   } catch (e) {
-    if (/Código de acceso/.test(e.message)) { salir(); toast('El código de acceso no es válido'); return false; }
+    if (/Código de acceso/.test(e.message)) { salir(); toast('La contraseña no es correcta'); return false; }
     $('avisoOffline').textContent = 'No se han podido cargar los datos: ' + e.message;
     $('avisoOffline').classList.remove('oculto');
     return false;
@@ -1362,7 +1362,7 @@ async function terminarGeneracion(t, j) {
 
 $('btnEntrar').addEventListener('click', async () => {
   const c = $('inCodigo').value.trim();
-  if (!c) { toast('Escribe el código de acceso'); return; }
+  if (!c) { toast('Escribe la contraseña'); return; }
   estado.codigo = c;
   const ok = await cargar();
   if (ok) {
