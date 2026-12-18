@@ -794,9 +794,10 @@ async function abrirRevision() {
 }
 
 const NOMBRE_MEDIDA = {
-  A: 'A · Asiento a coronilla', B: 'B · Asiento a hombro', C: 'C · Asiento a axila', D: 'D · Asiento a codo',
-  E: 'E · Sacro-poplíteo', F: 'F · Pierna', G: 'G · Ancho hombros', H: 'H · Ancho tórax', I: 'I · Ancho cintura', J: 'J · Ancho cadera',
-  peso: 'Peso', cojin: 'Grosor cojín', respaldo: 'Grosor respaldo', calzado: 'Pierna medida'
+  A: 'A · Hombro a cabeza', B: 'B · Asiento a hombro', C: 'C · Asiento a axila', D: 'D · Asiento a codo',
+  E: 'E · Profundidad (espalda–corva)', F: 'F · Corva a suelo', K: 'K · Longitud del pie',
+  G: 'G · Ancho hombros', H: 'H · Ancho tórax', I: 'I · Ancho cintura', J: 'J · Ancho cadera',
+  peso: 'Peso', estatura: 'Estatura', cojin: 'Grosor cojín', respaldo: 'Grosor respaldo', calzado: 'Pierna medida'
 };
 
 function pintarRevision() {
@@ -1182,33 +1183,10 @@ async function generarProtocolo() {
     }
     const base = await api('protocoloBase', { modelo: f.modelo });
     const doc = await PDFLib.PDFDocument.load(base64ABytes(base.datos));
-    const paginas = doc.getPages(), azul = PDFLib.rgb(0.09, 0.2, 0.75);
-    const negrita = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
-    let form = null;
-    try { form = f.rellenable ? doc.getForm() : null; } catch (e) { form = null; }
-    // Datos de cabecera (iniciales, número de pedido = código ORT, fecha, peso)
+    // Cabecera (iniciales · nº de trabajo, fecha, peso), campos de texto (p. ej. medidas en mm) y marcas
     const peso = (estado.revision.propuesta.medidas || {}).peso;
-    const hoy = new Date();
-    const valores = { iniciales: t.iniciales, id: t.id, fecha: `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`, peso: peso ? String(peso).replace(/\s*kg/i, '') : '' };
-    (f.rotulos || []).forEach(r => {
-      const texto = String(r.valor).replace(/\{(\w+)\}/g, (_, k) => valores[k] || '');
-      if (texto.trim()) paginas[r.pag - 1].drawText(texto, { x: r.x, y: paginas[r.pag - 1].getHeight() - r.y, size: r.tamano || 9, font: negrita, color: azul });
-    });
-    posicionesMarcas(f, sel).forEach(m => {
-      if (m.tipo === 'casilla' && form) {
-        try { form.getCheckBox(m.campo).check(); return; } catch (e) { /* si la casilla falla, se pinta la X */ }
-      }
-      const p = paginas[m.pag - 1], H = p.getHeight(), y = H - m.y, d = 3.6;
-      if (m.tipo === 'recuadro') {
-        p.drawRectangle({ x: m.x, y: H - m.y - m.h, width: m.w, height: m.h, borderColor: azul, borderWidth: 1.8 });
-      } else if (m.tipo === 'texto') {
-        if (m.tapar) p.drawRectangle({ x: m.tapar.x, y: H - m.tapar.y - m.tapar.h, width: m.tapar.w, height: m.tapar.h, color: PDFLib.rgb(1, 1, 1) });
-        p.drawText(String(m.texto), { x: m.x, y: y, size: m.tamano || 10, font: negrita, color: azul });
-      } else {
-        p.drawLine({ start: { x: m.x - d, y: y - d }, end: { x: m.x + d, y: y + d }, thickness: 1.3, color: azul });
-        p.drawLine({ start: { x: m.x - d, y: y + d }, end: { x: m.x + d, y: y - d }, thickness: 1.3, color: azul });
-      }
-    });
+    const valores = OrtobelRelleno.valoresCabecera(t, peso);
+    await OrtobelRelleno.rellenarProtocolo(PDFLib, doc, f, posicionesMarcas(f, sel), valores, sel.textos || {});
     const bytes = await doc.save();
     const nombre = `Protocolo ${t.iniciales} - ${f.modelo} [${t.id}].pdf`;
     const j = await api('guardarProtocolo', { id: t.id, nombre, datos: bytesABase64(bytes) });

@@ -1,6 +1,6 @@
 /* Ortobel · service worker: la app abre aunque no haya cobertura */
-const VERSION = 'ortobel-v13';
-const ARCHIVOS = ['./', 'index.html', 'app.js', 'ficha-demo.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'ortobel-v14';
+const ARCHIVOS = ['./', 'index.html', 'app.js', 'relleno.js', 'ficha-demo.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
