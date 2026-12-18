@@ -1,13 +1,19 @@
-/* Ortobel · web app (fase 1: seguimiento de trabajos) */
+/* Ortobel · web app (v14: circuito con Claude — propuesta de silla, protocolo, conforme y borrador) */
 'use strict';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbzwnZwcvBrm2xpeF_soX53DeZrkcUZ3FqM3wILd6iAX4LW--yaItr_L7NRWmrV30qIHZA/exec';
-const ESTADOS = ['Medidas tomadas', 'Pendiente de elecciones', 'Listo para revisar', 'Enviado', 'Recibido', 'Entregado'];
-const ANTES_DE_ENVIO = ESTADOS.slice(0, 3);
+const ESTADOS = ['Medidas subidas', 'Propuesta de silla', 'Silla elegida', 'Por revisar', 'Cambios pedidos', 'Borrador preparado',
+  'Enviado', 'Recibido', 'Entregado'];
+const ANTES_DE_ENVIO = ESTADOS.slice(0, 6);
+const TURNO_ISABEL = ['Propuesta de silla', 'Por revisar', 'Borrador preparado'];
+const TURNO_CLAUDE = ['Medidas subidas', 'Silla elegida', 'Cambios pedidos'];
+const ESTADOS_ANTIGUOS = { 'Medidas tomadas': 'Medidas subidas', 'Pendiente de elecciones': 'Medidas subidas', 'Listo para revisar': 'Por revisar' };
 const CLASE_ESTADO = {
-  'Medidas tomadas': 'e-medidas', 'Pendiente de elecciones': 'e-pendiente', 'Listo para revisar': 'e-revisar',
+  'Medidas subidas': 'e-claude', 'Silla elegida': 'e-claude', 'Cambios pedidos': 'e-claude',
+  'Propuesta de silla': 'e-isabel', 'Por revisar': 'e-isabel', 'Borrador preparado': 'e-isabel',
   'Enviado': 'e-enviado', 'Recibido': 'e-recibido', 'Entregado': 'e-entregado'
 };
+const estadoDe = t => ESTADOS_ANTIGUOS[t.estado] || t.estado;
 
 // localStorage puede no estar disponible (modo privado, vistas incrustadas): nunca debe romper la app
 const almacen = {
@@ -67,12 +73,12 @@ function isoHace(n) {
 function datosDemo() {
   const base = { fechaEnvio: '', fechaRecepcion: '', fechaEntrega: '', pendienteDe: '', preferencias: '', notas: '', carpeta: '' };
   return [
-    Object.assign({}, base, { id: 'ORT-0001', iniciales: 'JLM', producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Quickie Iris SE', estado: 'Pendiente de elecciones', fechaToma: isoHace(8), pendienteDe: 'Elegir ruedas y color con el paciente', preferencias: 'Prefiere ruedas grandes', actualizado: isoHace(1) }),
-    Object.assign({}, base, { id: 'ORT-0002', iniciales: 'AB', producto: 'DAFO', proveedor: 'Cascade Dafo', modelo: 'DAFO 4', estado: 'Medidas tomadas', fechaToma: isoHace(5), actualizado: isoHace(0) }),
-    Object.assign({}, base, { id: 'ORT-0003', iniciales: 'PS', producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Quickie QS5 X', estado: 'Listo para revisar', fechaToma: isoHace(2), actualizado: isoHace(0) }),
+    Object.assign({}, base, { id: 'ORT-0001', iniciales: 'PCH', producto: 'Silla de ruedas', proveedor: '', modelo: '', estado: 'Propuesta de silla', fechaToma: isoHace(3), preferencias: 'Usa la silla en casa y en la calle', actualizado: isoHace(0) }),
+    Object.assign({}, base, { id: 'ORT-0002', iniciales: 'AB', producto: 'DAFO', proveedor: 'Cascade Dafo', modelo: 'DAFO 4', estado: 'Medidas subidas', fechaToma: isoHace(1), actualizado: isoHace(0) }),
+    Object.assign({}, base, { id: 'ORT-0003', iniciales: 'PS', producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Quickie QS5 X', estado: 'Por revisar', fechaToma: isoHace(5), actualizado: isoHace(0) }),
     Object.assign({}, base, { id: 'ORT-0004', iniciales: 'MGR', producto: 'Manga', proveedor: '', modelo: 'Manga a medida', estado: 'Enviado', fechaToma: isoHace(10), fechaEnvio: isoHace(4), actualizado: isoHace(4) }),
-    Object.assign({}, base, { id: 'ORT-0007', iniciales: 'MRG', producto: 'Respaldo a medida', proveedor: 'Taller', modelo: 'Respaldo a medida', estado: 'Medidas tomadas', fechaToma: isoHace(1), vinculado: 'ORT-0006', actualizado: isoHace(0) }),
-    Object.assign({}, base, { id: 'ORT-0006', iniciales: 'MRG', producto: 'Silla de ruedas', proveedor: 'Reha Girona', modelo: 'Leggero Enzo', estado: 'Medidas tomadas', fechaToma: isoHace(1), pendienteDe: 'Revisar propuesta del protocolo', actualizado: isoHace(0) }),
+    Object.assign({}, base, { id: 'ORT-0007', iniciales: 'MRG', producto: 'Respaldo a medida', proveedor: 'Taller', modelo: 'Respaldo a medida', estado: 'Silla elegida', fechaToma: isoHace(1), vinculado: 'ORT-0006', actualizado: isoHace(0) }),
+    Object.assign({}, base, { id: 'ORT-0006', iniciales: 'MRG', producto: 'Silla de ruedas', proveedor: 'Reha Girona', modelo: 'Leggero Enzo', estado: 'Silla elegida', fechaToma: isoHace(1), pendienteDe: 'Revisar propuesta del protocolo', actualizado: isoHace(0) }),
     Object.assign({}, base, { id: 'ORT-0005', iniciales: 'CFT', producto: 'Asiento a medida', proveedor: '', modelo: 'Asiento y respaldo', estado: 'Entregado', fechaToma: isoHace(30), fechaEnvio: isoHace(25), fechaRecepcion: isoHace(12), fechaEntrega: isoHace(9), actualizado: isoHace(9) })
   ];
 }
@@ -99,6 +105,27 @@ function propuestaDemo() {
   };
 }
 
+function propuestaSillaDemo() {
+  return {
+    id: 'ORT-0001', modelo: '', estado: 'Leída', fecha: isoHace(0), cambios: [], pdf: '', analisis: '',
+    resumen: 'Adulto de 110 kg, cadera 51 cm, no se impulsa solo y usa la silla en casa y en la calle. Necesita eléctrica con asiento ancho.',
+    recomendada: 'Quickie Q200 R',
+    candidatas: [
+      { modelo: 'Quickie Q200 R', proveedor: 'Sunrise Medical', encaje: 'Encaja', motivo: 'Admite asiento de 50–52 cm con la unidad de 48, hasta 136 kg y es compacta (58 cm) para moverse por casa.' },
+      { modelo: 'Quickie Q400 M/F/R Sedeo Lite', proveedor: 'Sunrise Medical', encaje: 'Encaja con un cambio', motivo: 'Más potente para la calle, pero el ancho máximo es 48,5 cm; el de 51 es la versión para más de 130 kg.' },
+      { modelo: 'Action 4 NG', proveedor: 'Invacare', encaje: 'No encaja', motivo: 'Manual: no se impulsa solo y el ancho máximo es 48 cm.' }
+    ]
+  };
+}
+
+function propuestaRevisarDemo() {
+  return {
+    id: 'ORT-0003', modelo: 'Quickie QS5 X', estado: 'PDF generado', fecha: isoHace(0), candidatas: [], cambios: [],
+    resumen: 'QS5 X de 42 × 44 cm, ruedas de 24" y reposapiés fijos a 85°. Todo lo elegido y por qué está en el análisis.',
+    pdf: 'https://example.com/protocolo-demo.pdf', analisis: 'https://example.com/analisis-demo.pdf'
+  };
+}
+
 function propuestaTallerDemo() {
   return {
     id: 'ORT-0007', modelo: 'Respaldo a medida', estado: 'Leída', fecha: isoHace(0),
@@ -118,6 +145,9 @@ function apiDemo(accion, d) {
   if (!demoBd) demoBd = JSON.parse(almacen.leer('ortobel_demo', 'null')) || datosDemo();
   const bd = demoBd;
   const ajustes = { diasAviso: 5, diasPlazo: 7, correoOficina: 'oficina@ejemplo.es', correoTaller: 'taller@ejemplo.es', estados: ESTADOS };
+  if (!demoCat && almacen.leer('ortobel_demo_v', '') !== '14') { // datos de prueba de la v13: se empiezan de nuevo
+    ['ortobel_demo', 'ortobel_demo_prop', 'ortobel_demo_catalogo'].forEach(k => almacen.borrar(k)); almacen.guardar('ortobel_demo_v', '14');
+  }
   const guardarBd = () => almacen.guardar('ortobel_demo', JSON.stringify(bd));
   const buscar = id => { const t = bd.find(x => x.id === id); if (!t) throw new Error('No existe el trabajo ' + id); return t; };
   const ahora = () => new Date().toISOString();
@@ -128,7 +158,11 @@ function apiDemo(accion, d) {
     { producto: 'Silla de ruedas', proveedor: 'Reha Girona', modelo: 'Leggero Enzo' },
     { producto: 'Respaldo', proveedor: 'Reha Girona', modelo: 'Respaldo Vario Elipse' },
     { producto: 'Asiento a medida', proveedor: 'Taller', modelo: 'Asiento a medida' },
-    { producto: 'Respaldo a medida', proveedor: 'Taller', modelo: 'Respaldo a medida' }
+    { producto: 'Respaldo a medida', proveedor: 'Taller', modelo: 'Respaldo a medida' },
+    { producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Quickie Q400 M/F/R Sedeo Lite' },
+    { producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Quickie Q200 R' },
+    { producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Zippie Iris SE' },
+    { producto: 'Silla de ruedas', proveedor: 'Invacare', modelo: 'Action 4 NG' }
   ];
   const cat = demoCat;
   const aprender = t => {
@@ -136,7 +170,7 @@ function apiDemo(accion, d) {
     const ya = cat.some(c => [c.producto, c.proveedor, c.modelo].join('|').toLowerCase() === [t.producto, t.proveedor, t.modelo].join('|').toLowerCase());
     if (!ya) { cat.push({ producto: t.producto, proveedor: t.proveedor, modelo: t.modelo }); almacen.guardar('ortobel_demo_catalogo', JSON.stringify(cat)); }
   };
-  if (!demoProp) demoProp = JSON.parse(almacen.leer('ortobel_demo_prop', 'null')) || [propuestaDemo(), propuestaTallerDemo()];
+  if (!demoProp) demoProp = JSON.parse(almacen.leer('ortobel_demo_prop', 'null')) || [propuestaDemo(), propuestaTallerDemo(), propuestaSillaDemo(), propuestaRevisarDemo()];
   if (!Array.isArray(demoProp)) demoProp = [demoProp, propuestaTallerDemo()];
   const fichas = { 'Leggero Enzo': window.ORTOBEL_FICHA_DEMO, 'Respaldo a medida': window.ORTOBEL_FICHA_TALLER, 'Asiento a medida': window.ORTOBEL_FICHA_TALLER };
   const guardarProp = () => almacen.guardar('ortobel_demo_prop', JSON.stringify(demoProp));
@@ -144,16 +178,16 @@ function apiDemo(accion, d) {
   if (accion === 'listar') {
     guardarBd();
     const props = {};
-    demoProp.forEach(p => { if (fichas[p.modelo]) props[p.id] = p.estado; });
+    demoProp.forEach(p => { props[p.id] = p.estado; });
     return { ok: true, trabajos: bd, ajustes, catalogo: cat, propuestas: props, modelosConFicha: Object.keys(fichas).filter(m => fichas[m]) };
   }
   if (accion === 'propuesta') { const p = prop(d.id); return { ok: true, propuesta: p, ficha: p ? fichas[p.modelo] || null : null }; }
-  if (accion === 'guardarRevision') { const p = prop(d.id); p.seleccion = d.seleccion; if (p.estado !== 'PDF generado') p.estado = 'Revisada'; guardarProp(); return { ok: true, propuesta: p }; }
+    if (accion === 'guardarRevision') { const p = prop(d.id); p.seleccion = d.seleccion; if (p.estado !== 'PDF generado') p.estado = 'Revisada'; guardarProp(); return { ok: true, propuesta: p }; }
   if (accion === 'crear') {
     if (!d.datos.iniciales) throw new Error('Faltan las iniciales del paciente');
     const num = bd.reduce((m, t) => Math.max(m, Number(t.id.slice(4))), 0) + 1;
     const t = Object.assign({ fechaEnvio: '', fechaRecepcion: '', fechaEntrega: '', carpeta: '' }, d.datos, {
-      id: 'ORT-' + String(num).padStart(4, '0'), estado: 'Medidas tomadas',
+      id: 'ORT-' + String(num).padStart(4, '0'), estado: 'Medidas subidas',
       fechaToma: (d.datos.fechaToma || hoyISO()) + 'T00:00:00', actualizado: ahora()
     });
     bd.push(t); aprender(t); guardarBd(); return { ok: true, trabajo: t };
@@ -178,6 +212,18 @@ function apiDemo(accion, d) {
     return { ok: true, foto: f };
   }
   if (accion === 'listarFotos') return { ok: true, fotos: (estado.fotosDemo[d.id] || []).slice() };
+  const pasar = (t, e) => { t.estado = e; t.actualizado = ahora(); guardarBd(); return { ok: true, trabajo: t }; };
+  if (accion === 'elegirSilla') {
+    const t = buscar(d.id); t.modelo = d.modelo; t.proveedor = d.proveedor || t.proveedor; aprender(t);
+    const p = prop(d.id); if (p) { p.modelo = d.modelo; p.eleccion = { modelo: d.modelo, comentario: d.comentario || '' }; guardarProp(); }
+    return pasar(t, 'Silla elegida');
+  }
+  if (accion === 'pedirCambios') {
+    const t = buscar(d.id), p = prop(d.id);
+    if (p) { (p.cambios = p.cambios || []).push({ fecha: ahora(), texto: d.texto }); guardarProp(); }
+    return pasar(t, 'Cambios pedidos');
+  }
+  if (accion === 'conforme') return Object.assign(pasar(buscar(d.id), 'Borrador preparado'), { para: ajustes.correoOficina });
   throw new Error('Acción desconocida');
 }
 
@@ -289,63 +335,63 @@ window.addEventListener('popstate', () => {
 
 // ─────────────── Lista ───────────────
 
-function pasaFiltro(t) {
-  switch (estado.filtro) {
-    case 'activos': return t.estado !== 'Entregado';
-    case 'sinEnviar': return ANTES_DE_ENVIO.indexOf(t.estado) >= 0;
-    case 'enviados': return t.estado === 'Enviado' || t.estado === 'Recibido';
-    case 'entregados': return t.estado === 'Entregado';
-    default: return true;
-  }
-}
+// Panel: lo que le toca a Isabel arriba, luego lo que está con Claude, enviados y entregados.
+// Dentro de cada bloque, del más antiguo al más nuevo. Sin colores de alarma.
 
-function pintarLista() {
-  const trabajos = estado.trabajos.map(t => Object.assign({}, t, { diasCalc: diasDesdeToma(t) }));
+const BLOQUES = [
+  { id: 'isabel', titulo: 'Te toca a ti', estados: TURNO_ISABEL },
+  { id: 'claude', titulo: 'Está con Claude', estados: TURNO_CLAUDE },
+  { id: 'enviados', titulo: 'Enviados', estados: ['Enviado', 'Recibido'] },
+  { id: 'entregados', titulo: 'Entregados', estados: ['Entregado'] }
+];
 
-  // Resumen
-  const sinEnviar = trabajos.filter(t => ANTES_DE_ENVIO.indexOf(t.estado) >= 0);
-  const fuera = sinEnviar.filter(t => t.diasCalc !== null && t.diasCalc >= estado.ajustes.diasPlazo).length;
-  const cerca = sinEnviar.filter(t => t.diasCalc !== null && t.diasCalc >= estado.ajustes.diasAviso && t.diasCalc < estado.ajustes.diasPlazo).length;
-  const enCurso = trabajos.filter(t => t.estado === 'Enviado' || t.estado === 'Recibido').length;
-  $('resumen').innerHTML = `
-    <div class="${fuera ? 'alerta' : ''}"><b>${fuera}</b><span>fuera de plazo</span></div>
-    <div><b>${cerca}</b><span>plazo cerca</span></div>
-    <div><b>${sinEnviar.length}</b><span>protocolos sin enviar</span></div>
-    <div><b>${enCurso}</b><span>enviados, sin entregar</span></div>`;
+const QUE_HACER = {
+  'Propuesta de silla': 'Elige la silla',
+  'Por revisar': 'Revisa el protocolo',
+  'Borrador preparado': 'Envía el correo desde Gmail',
+  'Medidas subidas': 'Claude prepara la propuesta',
+  'Silla elegida': 'Claude rellena el protocolo',
+  'Cambios pedidos': 'Claude hace los cambios',
+  'Enviado': 'Pendiente de recibir',
+  'Recibido': 'Pendiente de entregar',
+  'Entregado': ''
+};
 
-  // Lista filtrada
-  const q = estado.busqueda.trim().toLowerCase();
-  const visibles = trabajos
-    .filter(pasaFiltro)
-    .filter(t => !q || [t.id, t.iniciales, t.modelo, t.proveedor, t.producto].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => {
-      // Primero los que corren más prisa (sin enviar y más días), luego por fecha de actualización
-      const pa = ANTES_DE_ENVIO.indexOf(a.estado) >= 0 ? (a.diasCalc ?? 0) : -1;
-      const pb = ANTES_DE_ENVIO.indexOf(b.estado) >= 0 ? (b.diasCalc ?? 0) : -1;
-      if (pa !== pb) return pb - pa;
-      return String(b.actualizado).localeCompare(String(a.actualizado));
-    });
-
-  if (!visibles.length) {
-    $('lista').innerHTML = `<div class="vacio">${estado.trabajos.length ? 'No hay trabajos con este filtro.' : 'Todavía no hay trabajos.<br>Pulsa + para añadir el primero.'}</div>`;
-    return;
-  }
-
-  $('lista').innerHTML = visibles.map(t => {
-    const clase = claseDias(t, t.diasCalc);
-    const mostrarDias = t.diasCalc !== null && ANTES_DE_ENVIO.indexOf(t.estado) >= 0;
-    return `
+function tarjeta(t) {
+  const e = estadoDe(t);
+  const dias = diasDesdeToma(t);
+  return `
       <div class="tarjeta" data-id="${esc(t.id)}">
         <div class="info">
           <div class="titulo">${esc(t.iniciales)} · ${esc(t.modelo || t.producto)}</div>
           <div class="sub">${esc([t.producto, t.proveedor].filter(Boolean).join(' · '))}${t.vinculado ? ` · <span class="vinc">para ${esc(t.vinculado)}</span>` : ''}</div>
-          <span class="estado ${CLASE_ESTADO[t.estado] || ''}">${esc(t.estado)}</span>${insigniaPropuesta(t)}
-          ${t.pendienteDe && t.estado !== 'Entregado' ? `<div class="pend">Pendiente: ${esc(t.pendienteDe)}</div>` : ''}
-          <div class="id">${esc(t.id)} · toma ${fechaCorta(t.fechaToma)}</div>
+          <span class="estado ${CLASE_ESTADO[e] || ''}">${esc(e)}</span>${QUE_HACER[e] ? `<span class="que">${esc(QUE_HACER[e])}</span>` : ''}
+          <div class="id">${esc(t.id)} · toma ${fechaCorta(t.fechaToma)}${dias !== null && ANTES_DE_ENVIO.indexOf(e) >= 0 ? ` · hace ${dias} día${dias === 1 ? '' : 's'}` : ''}</div>
         </div>
-        ${mostrarDias ? `<div class="dias ${clase}"><b>${t.diasCalc}</b>días</div>` : ''}
       </div>`;
+}
+
+function pintarLista() {
+  const q = estado.busqueda.trim().toLowerCase();
+  const trabajos = estado.trabajos.filter(t => !q || [t.id, t.iniciales, t.modelo, t.proveedor, t.producto].join(' ').toLowerCase().includes(q));
+  const antiguedad = (a, b) => String(a.fechaToma).localeCompare(String(b.fechaToma)) || String(a.id).localeCompare(String(b.id));
+
+  $('resumen').innerHTML = BLOQUES.slice(0, 3).map(bq => {
+    const n = estado.trabajos.filter(t => bq.estados.indexOf(estadoDe(t)) >= 0).length;
+    return `<a href="#bloque-${bq.id}"><b>${n}</b><span>${bq.titulo.toLowerCase()}</span></a>`;
   }).join('');
+
+  if (!estado.trabajos.length) {
+    $('lista').innerHTML = '<div class="vacio">Todavía no hay trabajos.<br>Pulsa + para añadir el primero.</div>';
+    return;
+  }
+  const html = BLOQUES.map(bq => {
+    let lista = trabajos.filter(t => bq.estados.indexOf(estadoDe(t)) >= 0).sort(antiguedad);
+    if (bq.id === 'entregados') lista = lista.reverse().slice(0, q ? 100 : 15); // los entregados, los últimos primero
+    if (!lista.length) return bq.id === 'isabel' && !q ? `<h3 class="bloque" id="bloque-${bq.id}">${bq.titulo}</h3><div class="vacio corto">Nada pendiente. 👌</div>` : '';
+    return `<h3 class="bloque" id="bloque-${bq.id}">${bq.titulo} <span>${lista.length}</span></h3>` + lista.map(tarjeta).join('');
+  }).join('');
+  $('lista').innerHTML = html || '<div class="vacio">No hay trabajos con esa búsqueda.</div>';
 }
 
 function insigniaPropuesta(t) {
@@ -433,7 +479,7 @@ function abrirFicha(t, padre) {
   $('fNotas').value = nuevo ? '' : (t.notas || '');
 
   $('panelEstado').classList.toggle('oculto', nuevo);
-  $('panelEnvio').classList.toggle('oculto', nuevo || ANTES_DE_ENVIO.indexOf(t.estado) === -1);
+  $('panelEnvio').classList.add('oculto'); // v14: el correo lo deja el conforme en Borradores de Gmail
   $('btnCarpeta').classList.toggle('oculto', nuevo || !t.carpeta);
   if (!nuevo && t.carpeta) $('btnCarpeta').href = t.carpeta;
   $('btnGuardar').textContent = nuevo ? 'Crear trabajo' : 'Guardar cambios';
@@ -445,8 +491,134 @@ function abrirFicha(t, padre) {
   estado.fotosPendientes = [];
   cargarFotos(t);
   pintarPanelProtocolo(t);
+  pintarCircuito(t);
   mostrar('vFicha');
   if (nuevo) setTimeout(() => $('fIniciales').focus(), 100);
+}
+
+// ─────────────── Circuito con Claude (v14) ───────────────
+// Propuesta de silla → elección → protocolo + análisis → conforme o cambios → borrador en Gmail.
+
+const sillasDelCatalogo = () => estado.catalogo.filter(c => /silla/i.test(c.producto));
+
+async function pintarCircuito(t) {
+  const panel = $('panelCircuito');
+  if (!t) { panel.classList.add('oculto'); return; }
+  panel.classList.remove('oculto');
+  const e = estadoDe(t);
+  const cab = (titulo, texto) => `<h2>${esc(titulo)}</h2>${texto ? `<p class="aviso" style="margin-top:0">${texto}</p>` : ''}`;
+  if (TURNO_CLAUDE.indexOf(e) >= 0) {
+    const textos = {
+      'Medidas subidas': 'Claude lee la hoja de medidas y te propone la silla. La tendrás aquí en menos de una hora.',
+      'Silla elegida': 'Claude está rellenando el protocolo de la silla elegida y preparando el análisis. Te avisará cuando esté.',
+      'Cambios pedidos': 'Claude está haciendo los cambios que has pedido. Te avisará cuando esté.'
+    };
+    panel.innerHTML = cab('Está con Claude', textos[e] + (e === 'Medidas subidas' ? ' Si aún no has subido la foto de la hoja de medidas, hazlo abajo.' : ''));
+    return;
+  }
+  if (['Enviado', 'Recibido', 'Entregado'].indexOf(e) >= 0) {
+    panel.innerHTML = cab(e, e === 'Entregado' ? 'Trabajo terminado.' : 'Marca abajo cuando lo recibas y cuando lo entregues.');
+    cargarDocumentos(t, panel, false);
+    return;
+  }
+  if (e === 'Borrador preparado') {
+    panel.innerHTML = cab('Envía el correo', 'El correo a la oficina está en tus <b>Borradores de Gmail</b> con el protocolo adjunto. Revísalo y envíalo: la app lo marcará como enviado sola.') +
+      '<a class="btn btn-p" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noopener">Abrir Borradores de Gmail</a>' +
+      '<button class="btn btn-s" id="cDeNuevo">Volver a revisar el protocolo</button>';
+    $('cDeNuevo').onclick = () => accionCircuito('cambiarEstado', { id: t.id, estado: 'Por revisar' }, 'Vuelve a revisarlo');
+    cargarDocumentos(t, panel, false);
+    return;
+  }
+  // Propuesta de silla y Por revisar necesitan la propuesta
+  panel.innerHTML = cab(e === 'Propuesta de silla' ? 'Elige la silla' : 'Revisa el protocolo', 'Cargando…');
+  let p = null;
+  try { p = (await api('propuesta', { id: t.id })).propuesta; } catch (err) { panel.innerHTML = cab('Sin conexión', 'No se ha podido cargar la propuesta: ' + esc(err.message)); return; }
+  if (!estado.actual || estado.actual.id !== t.id) return;
+  if (e === 'Propuesta de silla') pintarEleccion(t, p || {}, panel);
+  else pintarRevisar(t, p || {}, panel);
+}
+
+function pintarEleccion(t, p, panel) {
+  const cand = p.candidatas || [];
+  const recomendada = p.recomendada || (cand[0] && cand[0].modelo) || '';
+  const tarjetas = cand.map(c => `
+    <div class="cand ${c.modelo === recomendada ? 'reco' : ''}">
+      ${c.modelo === recomendada ? '<div class="etiq">Recomendada</div>' : ''}
+      <b>${esc(c.modelo)}</b> <small>${esc(c.proveedor || '')}</small>
+      ${c.encaje ? `<div class="encaje">${esc(c.encaje)}</div>` : ''}
+      <p>${esc(c.motivo || '')}</p>
+      <button class="btn ${c.modelo === recomendada ? 'btn-p' : 'btn-s'}" data-elegir="${esc(c.modelo)}" data-prov="${esc(c.proveedor || '')}">Elegir ${esc(c.modelo)}</button>
+    </div>`).join('');
+  const otras = sillasDelCatalogo().filter(c => !cand.some(x => x.modelo === c.modelo));
+  panel.innerHTML = `<h2>Elige la silla</h2>
+    ${p.resumen ? `<p class="resumen-p">${esc(p.resumen)}</p>` : ''}
+    ${tarjetas || '<p class="aviso">Claude no ha dejado candidatas. Elige una del catálogo.</p>'}
+    <details class="otra"><summary>Prefiero otra silla</summary>
+      <select id="cOtra">${otras.map(c => `<option value="${esc(c.modelo)}" data-prov="${esc(c.proveedor)}">${esc(c.modelo)} · ${esc(c.proveedor)}</option>`).join('')}</select>
+      <button class="btn btn-s" id="cElegirOtra">Elegir esta</button>
+    </details>
+    <label for="cComentario">Algo que deba saber Claude (opcional)</label>
+    <textarea id="cComentario" placeholder="Ruedas traseras de 22, color azul…"></textarea>`;
+  panel.querySelectorAll('[data-elegir]').forEach(b => b.onclick = () => elegir(t, b.dataset.elegir, b.dataset.prov));
+  const sel = $('cOtra');
+  $('cElegirOtra').onclick = () => { const o = sel.options[sel.selectedIndex]; if (o) elegir(t, o.value, o.dataset.prov); };
+}
+
+function elegir(t, modelo, proveedor) {
+  if (!confirm(`¿Elegir ${modelo}? Claude rellenará su protocolo.`)) return;
+  accionCircuito('elegirSilla', { id: t.id, modelo, proveedor, comentario: $('cComentario') ? $('cComentario').value.trim() : '' }, 'Silla elegida: ' + modelo);
+}
+
+function pintarRevisar(t, p, panel) {
+  const historial = (p.cambios || []).map(c => `<li><small>${fechaCorta(c.fecha)}</small> ${esc(c.texto)}${c.respuesta ? `<br><i>${esc(c.respuesta)}</i>` : ''}</li>`).join('');
+  panel.innerHTML = `<h2>Revisa el protocolo</h2>
+    ${p.resumen ? `<p class="resumen-p">${esc(p.resumen)}</p>` : ''}
+    <div class="docs">
+      ${p.pdf ? `<a class="btn btn-s" href="${esc(p.pdf)}" target="_blank" rel="noopener">Ver protocolo</a>` : ''}
+      ${p.analisis ? `<a class="btn btn-s" href="${esc(p.analisis)}" target="_blank" rel="noopener">Ver análisis</a>` : ''}
+    </div>
+    <button class="btn btn-p" id="cConforme"${p.pdf ? '' : ' disabled'}>Conforme: preparar correo a oficina</button>
+    <label for="cCambios">¿Cambiarías algo?</label>
+    <textarea id="cCambios" placeholder="Pon reposapiés elevables, cambia el color a azul…"></textarea>
+    <button class="btn btn-s" id="cPedir">Pedir cambios</button>
+    ${historial ? `<details class="otra"><summary>Cambios pedidos antes</summary><ul class="anotaciones">${historial}</ul></details>` : ''}`;
+  $('cConforme').onclick = async () => {
+    if (!confirm('¿Conforme? Se dejará el correo a la oficina en tus Borradores de Gmail, con el protocolo adjunto. No se envía nada.')) return;
+    const j = await accionCircuito('conforme', { id: t.id }, 'Correo preparado en Borradores');
+    if (j && j.para) toast('Borrador para ' + j.para + ' listo en Gmail');
+  };
+  $('cPedir').onclick = () => {
+    const texto = $('cCambios').value.trim();
+    if (!texto) { toast('Escribe qué hay que cambiar'); $('cCambios').focus(); return; }
+    accionCircuito('pedirCambios', { id: t.id, texto }, 'Cambios enviados a Claude');
+  };
+}
+
+/** Enlaces al protocolo y al análisis en los pasos finales. */
+async function cargarDocumentos(t, panel) {
+  if (estado.codigo === 'demo' && !(demoProp || []).length) return;
+  try {
+    const p = (await api('propuesta', { id: t.id })).propuesta;
+    if (!p || !estado.actual || estado.actual.id !== t.id) return;
+    const enlaces = [p.pdf ? `<a class="btn btn-s" href="${esc(p.pdf)}" target="_blank" rel="noopener">Ver protocolo</a>` : '',
+      p.analisis ? `<a class="btn btn-s" href="${esc(p.analisis)}" target="_blank" rel="noopener">Ver análisis</a>` : ''].join('');
+    if (enlaces) panel.insertAdjacentHTML('beforeend', `<div class="docs">${enlaces}</div>`);
+  } catch (e) { /* sin conexión: los documentos siguen en la carpeta del trabajo */ }
+}
+
+async function accionCircuito(accion, datos, mensaje) {
+  cargando(true);
+  try {
+    const j = await api(accion, datos);
+    if (j.trabajo) { sustituir(j.trabajo); guardarCache(); estado.actual = j.trabajo; pintarEstado(j.trabajo); pintarCircuito(j.trabajo); }
+    toast(mensaje);
+    return j;
+  } catch (e) {
+    toast('No se ha podido: ' + e.message);
+    return null;
+  } finally {
+    cargando(false);
+  }
 }
 
 // ─────────────── Piezas vinculadas a una silla ───────────────
@@ -489,10 +661,14 @@ function pintarPanelEnvio(t) {
 }
 
 function pintarEstado(t) {
-  const i = ESTADOS.indexOf(t.estado);
+  const actual = estadoDe(t);
+  const i = ESTADOS.indexOf(actual);
   $('pasos').innerHTML = ESTADOS.map((_, k) => `<div class="${k <= i ? 'hecho' : ''}"></div>`).join('');
-  $('estados').innerHTML = ESTADOS.map(e =>
-    `<button data-estado="${esc(e)}" class="${e === t.estado ? 'actual' : ''}">${esc(e)}</button>`).join('');
+  $('estadoActual').innerHTML = `<span class="estado ${CLASE_ESTADO[actual] || ''}">${esc(actual)}</span>`;
+  // A mano solo se marcan los pasos que pasan fuera de la app
+  const manuales = ['Enviado', 'Recibido', 'Entregado'];
+  $('estados').innerHTML = manuales.map(e =>
+    `<button data-estado="${esc(e)}" class="${e === actual ? 'actual' : ''}">${esc(e)}</button>`).join('');
   const dias = diasDesdeToma(t);
   const filas = [
     ['Toma de medidas', t.fechaToma],
@@ -500,10 +676,7 @@ function pintarEstado(t) {
     ['Recibido', t.fechaRecepcion],
     ['Entregado', t.fechaEntrega]
   ].filter(f => f[1]).map(f => `<div><span>${f[0]}:</span> ${fechaCorta(f[1])}</div>`);
-  if (dias !== null && ANTES_DE_ENVIO.indexOf(t.estado) >= 0) {
-    const c = claseDias(t, dias);
-    filas.push(`<div><span>Días desde la toma:</span> <b style="color:${c === 'rojo' ? 'var(--rojo)' : c === 'ambar' ? 'var(--ambar-tx)' : 'inherit'}">${dias}</b> de ${estado.ajustes.diasPlazo}</div>`);
-  }
+  if (dias !== null && ANTES_DE_ENVIO.indexOf(actual) >= 0) filas.push(`<div><span>Días desde la toma:</span> ${dias}</div>`);
   $('fechas').innerHTML = filas.join('');
 }
 
@@ -559,7 +732,7 @@ async function cambiarEstado(nuevo) {
     guardarCache();
     estado.actual = j.trabajo;
     pintarEstado(j.trabajo);
-    $('panelEnvio').classList.toggle('oculto', ANTES_DE_ENVIO.indexOf(j.trabajo.estado) === -1);
+    pintarCircuito(j.trabajo);
     toast('Estado: ' + nuevo);
   } catch (e) {
     toast('No se ha podido cambiar: ' + e.message);
@@ -715,7 +888,8 @@ function tieneFicha(t) {
 
 function pintarPanelProtocolo(t) {
   const panel = $('panelProtocolo');
-  if (!t || !tieneFicha(t)) { panel.classList.add('oculto'); return; }
+  panel.classList.add('oculto'); // v14: lo sustituye el panel del circuito
+  if (!estado.revisionAMano || !t || !tieneFicha(t)) return;
   panel.classList.remove('oculto');
   const p = estado.propuestas[t.id];
   const taller = esTaller(t);
@@ -1126,37 +1300,7 @@ function bytesABase64(bytes) {
 }
 
 // Marcador: pone una X en la posición de cada opción elegida (mismo código probado con la Enzo)
-function posicionesMarcas(ficha, seleccion) {
-  const marcas = [], usados = new Set();
-  if (ficha.tipo === 'talla') {
-    const t = (ficha.tallas || []).find(x => x.codigo === seleccion.talla);
-    if (t) {
-      marcas.push(t.marca);
-      if (ficha.marca_codigo) marcas.push(Object.assign({}, ficha.marca_codigo, { texto: t.codigo }));
-    }
-    return marcas;
-  }
-  (seleccion.codigos || []).forEach(codigo => {
-    ficha.apartados.forEach(ap => ap.opciones.forEach(op => {
-      if (op.codigo === codigo && op.marca && !usados.has(codigo + ap.id)) { marcas.push(op.marca); usados.add(codigo + ap.id); }
-    }));
-  });
-  const x = ficha.casillas_extra || {};
-  if (seleccion.anchoFijado && x.ancho_fijado) {
-    const c = x.ancho_fijado.find(a => a.chasis === seleccion.anchoFijado.chasis && a.ancho === seleccion.anchoFijado.ancho);
-    if (c) marcas.push(c);
-  }
-  if (seleccion.longitudReposapies && x.longitud_reposapies) {
-    const c = x.longitud_reposapies.find(a => a.parte === seleccion.longitudReposapies.parte && a.extension === seleccion.longitudReposapies.extension);
-    if (c) marcas.push(c);
-  }
-  if (seleccion.alturaAsiento && x.altura_asiento) {
-    const s = seleccion.alturaAsiento;
-    const c = x.altura_asiento.find(a => a.trasera === s.trasera && a.delantera === s.delantera && a.altura === Number(s.altura));
-    if (c) marcas.push(c);
-  }
-  return marcas;
-}
+const posicionesMarcas = (ficha, seleccion) => OrtobelRelleno.posicionesMarcas(ficha, seleccion);
 
 async function generarProtocolo() {
   const { trabajo: t, ficha: f } = estado.revision;

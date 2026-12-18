@@ -1,0 +1,592 @@
+/**
+ * ORTOBEL — Cerebro de la app (Google Apps Script)
+ * Va dentro de la hoja "Ortobel - Datos" (Extensiones > Apps Script).
+ *
+ * Hace cuatro cosas:
+ *  1. API para la web app: listar, crear y actualizar trabajos.
+ *  2. Resumen diario y avisos de plazo (días desde la toma de medidas).
+ *  3. Detección automática de protocolos enviados (correos con código ORT-0000 en Enviados).
+ *  4. Notificaciones: push con Firebase si está configurado; si no, correo.
+ *
+ * Primera vez: ejecutar la función `configurar` desde el editor y aceptar permisos.
+ */
+
+// ───────────────────────── Configuración ─────────────────────────
+
+const HOJA_TRABAJOS = 'Trabajos';
+const HOJA_AJUSTES = 'Ajustes';
+const HOJA_DISPOSITIVOS = 'Dispositivos';
+const HOJA_CATALOGO = 'Catálogo';
+const HOJA_PROPUESTAS = 'Propuestas';
+const CARPETA_MODELOS_ID = '1kTfo61rJJi-h7mg_zWFcnO5qhA0llMCj'; // Ortobel/Modelos (protocolos + fichas)
+const CARPETA_TRABAJOS_ID = '1mgbckIfdSGATKAj-eeJQGrhtX-cJ7coo'; // Ortobel/Trabajos
+const ETIQUETA_PROCESADO = 'Ortobel-procesado';
+
+// Columnas de la pestaña Trabajos (1 = A)
+const COL = {
+  id: 1, iniciales: 2, producto: 3, proveedor: 4, modelo: 5, estado: 6,
+  fechaToma: 7, fechaEnvio: 8, fechaRecepcion: 9, fechaEntrega: 10,
+  dias: 11, // calculada por fórmula, no se escribe nunca
+  pendienteDe: 12, preferencias: 13, notas: 14, carpeta: 15, actualizado: 16,
+  vinculado: 17 // ID del trabajo principal (la silla) al que va esta pieza
+};
+const NCOL = 17;
+
+const ESTADOS = ['Medidas tomadas', 'Pendiente de elecciones', 'Listo para revisar', 'Enviado', 'Recibido', 'Entregado'];
+const ESTADOS_ANTES_DE_ENVIO = ESTADOS.slice(0, 3);
+
+// Campos que la app puede modificar directamente
+const CAMPOS_EDITABLES = ['iniciales', 'producto', 'proveedor', 'modelo', 'pendienteDe', 'preferencias', 'notas', 'fechaToma', 'vinculado'];
+
+// Celdas de la pestaña Ajustes (columna B)
+const AJUSTE = { diasAviso: 'B2', diasPlazo: 'B3', correoOficina: 'B4', horaResumen: 'B5', siguienteId: 'B6', correoTaller: 'B7' };
+
+// ───────────────────────── Puesta en marcha ─────────────────────────
+
+/** Ejecutar UNA vez desde el editor. Crea el token de acceso y los activadores. */
+function configurar() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('API_TOKEN')) {
+    props.setProperty('API_TOKEN', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  }
+  crearHojaDispositivos_();
+  reiniciarActivadores_();
+  Logger.log('Listo. Código de acceso para la app (guárdalo):\n' + props.getProperty('API_TOKEN'));
+}
+
+function reiniciarActivadores_() {
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  const hora = Number(leerAjuste_('horaResumen')) || 8;
+  ScriptApp.newTrigger('resumenDiario').timeBased().everyDays(1).atHour(hora).inTimezone('Europe/Madrid').create();
+  ScriptApp.newTrigger('detectarEnvios').timeBased().everyMinutes(15).create();
+}
+
+function crearHojaDispositivos_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName(HOJA_DISPOSITIVOS)) {
+    const h = ss.insertSheet(HOJA_DISPOSITIVOS);
+    h.getRange(1, 1, 1, 3).setValues([['Token del dispositivo', 'Registrado', 'Descripción']]).setFontWeight('bold');
+  }
+}
+
+// ───────────────────────── API para la web app ─────────────────────────
+// La app llama con POST (Content-Type: text/plain) y un JSON: { token, accion, ...datos }
+
+function doGet() {
+  return json_({ ok: true, app: 'Ortobel', mensaje: 'API activa' });
+}
+
+function doPost(e) {
+  try {
+    const req = JSON.parse(e.postData.contents || '{}');
+    if (req.token !== PropertiesService.getScriptProperties().getProperty('API_TOKEN')) {
+      return json_({ ok: false, error: 'Código de acceso no válido' });
+    }
+    switch (req.accion) {
+      case 'listar':           return json_({ ok: true, trabajos: listarTrabajos_(), ajustes: ajustesPublicos_(), catalogo: leerCatalogo_(),
+                                              propuestas: estadosPropuestas_(), modelosConFicha: modelosConFicha_() });
+      case 'propuesta':        return json_({ ok: true, propuesta: leerPropuesta_(req.id), ficha: fichaDeTrabajo_(req.id) });
+      case 'guardarRevision':  return json_({ ok: true, propuesta: guardarRevision_(req.id, req.seleccion) });
+      case 'protocoloBase':    return json_({ ok: true, datos: protocoloBase_(req.modelo) });
+      case 'guardarProtocolo': return json_({ ok: true, archivo: guardarProtocolo_(req.id, req.nombre, req.datos) });
+      case 'crear':            return json_({ ok: true, trabajo: crearTrabajo_(req.datos || {}) });
+      case 'actualizar':       return json_({ ok: true, trabajo: actualizarTrabajo_(req.id, req.datos || {}) });
+      case 'cambiarEstado':    return json_({ ok: true, trabajo: cambiarEstado_(req.id, req.estado) });
+      case 'subirFoto':        return json_({ ok: true, foto: subirFoto_(req.id, req.nombre, req.mime, req.datos) });
+      case 'listarFotos':      return json_({ ok: true, fotos: listarFotos_(req.id) });
+      case 'registrarDispositivo': registrarDispositivo_(req.tokenDispositivo, req.descripcion); return json_({ ok: true });
+      default:                 return json_({ ok: false, error: 'Acción desconocida: ' + req.accion });
+    }
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ───────────────────────── Trabajos ─────────────────────────
+
+function hoja_() {
+  return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_TRABAJOS);
+}
+
+function filaAObjeto_(fila) {
+  const f = v => (v instanceof Date) ? Utilities.formatDate(v, 'Europe/Madrid', "yyyy-MM-dd'T'HH:mm:ss") : v;
+  return {
+    id: fila[COL.id - 1], iniciales: fila[COL.iniciales - 1], producto: fila[COL.producto - 1],
+    proveedor: fila[COL.proveedor - 1], modelo: fila[COL.modelo - 1], estado: fila[COL.estado - 1],
+    fechaToma: f(fila[COL.fechaToma - 1]), fechaEnvio: f(fila[COL.fechaEnvio - 1]),
+    fechaRecepcion: f(fila[COL.fechaRecepcion - 1]), fechaEntrega: f(fila[COL.fechaEntrega - 1]),
+    dias: fila[COL.dias - 1] === '' ? null : Number(fila[COL.dias - 1]),
+    pendienteDe: fila[COL.pendienteDe - 1], preferencias: fila[COL.preferencias - 1], notas: fila[COL.notas - 1],
+    carpeta: fila[COL.carpeta - 1], actualizado: f(fila[COL.actualizado - 1]),
+    vinculado: fila[COL.vinculado - 1] || ''
+  };
+}
+
+function listarTrabajos_() {
+  const h = hoja_();
+  const ultima = h.getLastRow();
+  if (ultima < 2) return [];
+  return h.getRange(2, 1, ultima - 1, NCOL).getValues()
+    .filter(r => r[0] !== '')
+    .map(filaAObjeto_);
+}
+
+function buscarFila_(id) {
+  const h = hoja_();
+  const ultima = h.getLastRow();
+  if (ultima < 2) return -1;
+  const ids = h.getRange(2, 1, ultima - 1, 1).getValues().map(r => String(r[0]));
+  const i = ids.indexOf(String(id));
+  return i === -1 ? -1 : i + 2;
+}
+
+function crearTrabajo_(d) {
+  if (!d.iniciales) throw new Error('Faltan las iniciales del paciente');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ajustes = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_AJUSTES);
+    const num = Number(ajustes.getRange(AJUSTE.siguienteId).getValue()) || 1;
+    const id = 'ORT-' + String(num).padStart(4, '0');
+    ajustes.getRange(AJUSTE.siguienteId).setValue(num + 1);
+
+    const iniciales = String(d.iniciales).toUpperCase().trim();
+    const carpeta = DriveApp.getFolderById(CARPETA_TRABAJOS_ID)
+      .createFolder([id, iniciales, d.modelo || d.producto || ''].filter(Boolean).join(' - '));
+
+    const fila = new Array(NCOL).fill('');
+    fila[COL.id - 1] = id;
+    fila[COL.iniciales - 1] = iniciales;
+    fila[COL.producto - 1] = d.producto || '';
+    fila[COL.proveedor - 1] = d.proveedor || '';
+    fila[COL.modelo - 1] = d.modelo || '';
+    fila[COL.estado - 1] = ESTADOS.indexOf(d.estado) >= 0 ? d.estado : 'Medidas tomadas';
+    fila[COL.fechaToma - 1] = d.fechaToma ? soloDia_(d.fechaToma) : hoyDate_();
+    fila[COL.pendienteDe - 1] = d.pendienteDe || '';
+    fila[COL.preferencias - 1] = d.preferencias || '';
+    fila[COL.notas - 1] = d.notas || '';
+    fila[COL.carpeta - 1] = carpeta.getUrl();
+    fila[COL.actualizado - 1] = new Date();
+    fila[COL.vinculado - 1] = d.vinculado || '';
+
+    const h = hoja_();
+    const destino = primeraFilaLibre_(h);
+    // Se escribe en dos bloques para no pisar la columna K (fórmula)
+    h.getRange(destino, 1, 1, 10).setValues([fila.slice(0, 10)]);
+    h.getRange(destino, 12, 1, NCOL - 11).setValues([fila.slice(11, NCOL)]);
+    aprenderCatalogo_(fila[COL.producto - 1], fila[COL.proveedor - 1], fila[COL.modelo - 1]);
+    SpreadsheetApp.flush();
+    return filaAObjeto_(h.getRange(destino, 1, 1, NCOL).getValues()[0]);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function primeraFilaLibre_(h) {
+  const ultima = Math.max(h.getLastRow(), 1);
+  const ids = h.getRange(1, 1, ultima, 1).getValues();
+  for (let i = ids.length - 1; i >= 0; i--) {
+    if (ids[i][0] !== '') return i + 2;
+  }
+  return 2;
+}
+
+function actualizarTrabajo_(id, d) {
+  const fila = buscarFila_(id);
+  if (fila === -1) throw new Error('No existe el trabajo ' + id);
+  const h = hoja_();
+  CAMPOS_EDITABLES.forEach(campo => {
+    if (d[campo] === undefined) return;
+    let valor = d[campo];
+    if (campo === 'fechaToma') valor = valor ? soloDia_(valor) : '';
+    if (campo === 'iniciales') valor = String(valor).toUpperCase().trim();
+    h.getRange(fila, COL[campo]).setValue(valor);
+  });
+  const actual = h.getRange(fila, 1, 1, NCOL).getValues()[0];
+  aprenderCatalogo_(actual[COL.producto - 1], actual[COL.proveedor - 1], actual[COL.modelo - 1]);
+  if (d.estado) return cambiarEstado_(id, d.estado);
+  h.getRange(fila, COL.actualizado).setValue(new Date());
+  SpreadsheetApp.flush();
+  return filaAObjeto_(h.getRange(fila, 1, 1, NCOL).getValues()[0]);
+}
+
+/** Cambia el estado y apunta la fecha que corresponde (si aún no estaba puesta). */
+function cambiarEstado_(id, estado, fecha) {
+  if (ESTADOS.indexOf(estado) === -1) throw new Error('Estado no válido: ' + estado);
+  const fila = buscarFila_(id);
+  if (fila === -1) throw new Error('No existe el trabajo ' + id);
+  const h = hoja_();
+  const cuando = fecha || new Date();
+  h.getRange(fila, COL.estado).setValue(estado);
+  const colFecha = { 'Enviado': COL.fechaEnvio, 'Recibido': COL.fechaRecepcion, 'Entregado': COL.fechaEntrega }[estado];
+  if (colFecha && h.getRange(fila, colFecha).getValue() === '') {
+    h.getRange(fila, colFecha).setValue(soloDia_(cuando));
+  }
+  // Si se marca Recibido o Entregado sin fecha de envío, se rellena también para parar el contador
+  if ((estado === 'Recibido' || estado === 'Entregado') && h.getRange(fila, COL.fechaEnvio).getValue() === '') {
+    h.getRange(fila, COL.fechaEnvio).setValue(soloDia_(cuando));
+  }
+  h.getRange(fila, COL.actualizado).setValue(new Date());
+  SpreadsheetApp.flush();
+  return filaAObjeto_(h.getRange(fila, 1, 1, NCOL).getValues()[0]);
+}
+
+// ───────────────────────── Fotos de la toma de medidas ─────────────────────────
+// Se guardan en la carpeta de Drive de cada trabajo (columna "Carpeta Drive").
+
+function carpetaDeTrabajo_(id) {
+  const fila = buscarFila_(id);
+  if (fila === -1) throw new Error('No existe el trabajo ' + id);
+  const url = String(hoja_().getRange(fila, COL.carpeta).getValue());
+  const m = url.match(/folders\/([\w-]+)/);
+  if (!m) throw new Error('El trabajo ' + id + ' no tiene carpeta en Drive');
+  return { carpeta: DriveApp.getFolderById(m[1]), fila: fila };
+}
+
+function subirFoto_(id, nombre, mime, datosBase64) {
+  if (!datosBase64) throw new Error('No ha llegado la foto');
+  const c = carpetaDeTrabajo_(id);
+  const blob = Utilities.newBlob(Utilities.base64Decode(datosBase64), mime || 'image/jpeg', nombre || (id + '.jpg'));
+  const archivo = c.carpeta.createFile(blob);
+  hoja_().getRange(c.fila, COL.actualizado).setValue(new Date());
+  return { nombre: archivo.getName(), url: archivo.getUrl(), fecha: Utilities.formatDate(new Date(), 'Europe/Madrid', "yyyy-MM-dd'T'HH:mm:ss") };
+}
+
+function listarFotos_(id) {
+  const c = carpetaDeTrabajo_(id);
+  const fotos = [];
+  const archivos = c.carpeta.getFiles();
+  while (archivos.hasNext()) {
+    const a = archivos.next();
+    if (String(a.getMimeType()).indexOf('image/') !== 0) continue;
+    let miniatura = '';
+    try {
+      const t = a.getThumbnail();
+      if (t) miniatura = 'data:' + t.getContentType() + ';base64,' + Utilities.base64Encode(t.getBytes());
+    } catch (e) { /* la miniatura tarda unos segundos en existir */ }
+    fotos.push({ nombre: a.getName(), url: a.getUrl(), miniatura: miniatura,
+      fecha: Utilities.formatDate(a.getDateCreated(), 'Europe/Madrid', "yyyy-MM-dd'T'HH:mm:ss") });
+  }
+  return fotos.sort((x, y) => x.fecha < y.fecha ? -1 : 1);
+}
+
+// ───────────────────────── Propuestas de protocolo (fase 2) ─────────────────────────
+// La pestaña "Propuestas" la rellena la tarea programada de Claude al leer la foto de la plantilla.
+// Columnas: ID | Modelo | Estado | Fecha lectura | Medidas | Selección | Avisos | Resumen | PDF | Fotos leídas | Avisado
+const PCOL = { id: 1, modelo: 2, estado: 3, fecha: 4, medidas: 5, seleccion: 6, avisos: 7, resumen: 8, pdf: 9, fotos: 10, avisado: 11 };
+
+function hojaPropuestas_() {
+  return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_PROPUESTAS);
+}
+
+function filaPropuesta_(id) {
+  const h = hojaPropuestas_();
+  if (!h || h.getLastRow() < 2) return -1;
+  const ids = h.getRange(2, 1, h.getLastRow() - 1, 1).getValues().map(r => String(r[0]));
+  const i = ids.lastIndexOf(String(id));
+  return i === -1 ? -1 : i + 2;
+}
+
+function jsonSeguro_(texto, porDefecto) {
+  try { return texto ? JSON.parse(texto) : porDefecto; } catch (e) { return porDefecto; }
+}
+
+function leerPropuesta_(id) {
+  const fila = filaPropuesta_(id);
+  if (fila === -1) return null;
+  const r = hojaPropuestas_().getRange(fila, 1, 1, 11).getValues()[0];
+  const f = v => (v instanceof Date) ? Utilities.formatDate(v, 'Europe/Madrid', "yyyy-MM-dd'T'HH:mm:ss") : v;
+  return {
+    id: r[0], modelo: r[1], estado: r[2], fecha: f(r[3]),
+    medidas: jsonSeguro_(r[4], {}), seleccion: jsonSeguro_(r[5], { codigos: [] }), avisos: jsonSeguro_(r[6], []),
+    resumen: r[7], pdf: r[8]
+  };
+}
+
+function estadosPropuestas_() {
+  const h = hojaPropuestas_();
+  const res = {};
+  if (!h || h.getLastRow() < 2) return res;
+  h.getRange(2, 1, h.getLastRow() - 1, 3).getValues().forEach(r => { if (r[0]) res[r[0]] = r[2]; });
+  return res;
+}
+
+function guardarRevision_(id, seleccion) {
+  const fila = filaPropuesta_(id);
+  if (fila === -1) throw new Error('No hay propuesta para ' + id);
+  const h = hojaPropuestas_();
+  h.getRange(fila, PCOL.seleccion).setValue(JSON.stringify(seleccion || { codigos: [] }));
+  if (h.getRange(fila, PCOL.estado).getValue() !== 'PDF generado') h.getRange(fila, PCOL.estado).setValue('Revisada');
+  return leerPropuesta_(id);
+}
+
+/** Fichas de modelo: archivos .json de la carpeta Modelos. Se guardan en caché 6 horas. */
+function fichas_() {
+  const cache = CacheService.getScriptCache();
+  const indice = cache.get('fichas_indice');
+  if (indice) return JSON.parse(indice);
+  const res = {};
+  const archivos = DriveApp.getFolderById(CARPETA_MODELOS_ID).getFiles();
+  while (archivos.hasNext()) {
+    const a = archivos.next();
+    if (!/\.json$/i.test(a.getName())) continue;
+    try {
+      const f = JSON.parse(a.getBlob().getDataAsString('UTF-8'));
+      // Una ficha puede servir para varios modelos (p. ej. la hoja de taller)
+      (f.modelos || [f.modelo]).forEach(m => { if (m) res[m] = { fichaId: a.getId(), pdf: f.pdf || '' }; });
+    } catch (e) { /* archivo que no es una ficha */ }
+  }
+  cache.put('fichas_indice', JSON.stringify(res), 21600);
+  return res;
+}
+
+function modelosConFicha_() { return Object.keys(fichas_()); }
+
+/** Ejecutar desde el editor después de subir una ficha nueva a la carpeta Modelos. */
+function olvidarFichas() { CacheService.getScriptCache().remove('fichas_indice'); Logger.log(modelosConFicha_().join('\n')); }
+
+function fichaDeModelo_(modelo) {
+  const i = fichas_()[modelo];
+  if (!i) return null;
+  return JSON.parse(DriveApp.getFileById(i.fichaId).getBlob().getDataAsString('UTF-8'));
+}
+
+function fichaDeTrabajo_(id) {
+  const p = leerPropuesta_(id);
+  let modelo = p && p.modelo;
+  if (!modelo) {
+    const fila = buscarFila_(id);
+    if (fila !== -1) modelo = hoja_().getRange(fila, COL.modelo).getValue();
+  }
+  return modelo ? fichaDeModelo_(modelo) : null;
+}
+
+function protocoloBase_(modelo) {
+  const i = fichas_()[modelo];
+  if (!i) throw new Error('No hay ficha para ' + modelo);
+  const archivos = DriveApp.getFolderById(CARPETA_MODELOS_ID).getFilesByName(i.pdf);
+  if (!archivos.hasNext()) throw new Error('Falta el PDF del protocolo: ' + i.pdf);
+  return Utilities.base64Encode(archivos.next().getBlob().getBytes());
+}
+
+function guardarProtocolo_(id, nombre, datosBase64) {
+  const c = carpetaDeTrabajo_(id);
+  const blob = Utilities.newBlob(Utilities.base64Decode(datosBase64), 'application/pdf', nombre || ('Protocolo ' + id + '.pdf'));
+  const archivo = c.carpeta.createFile(blob);
+  const fila = filaPropuesta_(id);
+  if (fila !== -1) {
+    hojaPropuestas_().getRange(fila, PCOL.estado).setValue('PDF generado');
+    hojaPropuestas_().getRange(fila, PCOL.pdf).setValue(archivo.getUrl());
+  }
+  const t = hoja_().getRange(c.fila, COL.estado).getValue();
+  if (t === 'Medidas tomadas' || t === 'Pendiente de elecciones') cambiarEstado_(id, 'Listo para revisar');
+  hoja_().getRange(c.fila, COL.actualizado).setValue(new Date());
+  return { nombre: archivo.getName(), url: archivo.getUrl() };
+}
+
+/** Avisa de las propuestas nuevas que ha dejado la tarea de lectura (se llama cada 15 min). */
+function avisarPropuestas_() {
+  const h = hojaPropuestas_();
+  if (!h || h.getLastRow() < 2) return;
+  const filas = h.getRange(2, 1, h.getLastRow() - 1, 11).getValues();
+  const trabajos = {};
+  listarTrabajos_().forEach(t => trabajos[t.id] = t);
+  filas.forEach((r, i) => {
+    if (r[PCOL.estado - 1] === 'Leída' && !r[PCOL.avisado - 1]) {
+      const t = trabajos[r[0]] || {};
+      const avisos = jsonSeguro_(r[PCOL.avisos - 1], []);
+      notificar_('Propuesta lista', (t.iniciales || r[0]) + ' · ' + r[1] +
+        (avisos.length ? ': revisa ' + avisos.length + ' aviso' + (avisos.length === 1 ? '' : 's') : ': sin avisos'));
+      h.getRange(i + 2, PCOL.avisado).setValue(new Date());
+    }
+  });
+}
+
+// ───────────────────────── Catálogo de productos ─────────────────────────
+// Pestaña "Catálogo": Producto | Proveedor | Modelo. Sirve para filtrar los desplegables de la app.
+// Cada combinación nueva que se usa en un trabajo se añade sola.
+
+function leerCatalogo_() {
+  const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_CATALOGO);
+  if (!h || h.getLastRow() < 2) return [];
+  return h.getRange(2, 1, h.getLastRow() - 1, 3).getValues()
+    .filter(r => r[0] !== '' && r[1] !== '' && r[2] !== '')
+    .map(r => ({ producto: String(r[0]).trim(), proveedor: String(r[1]).trim(), modelo: String(r[2]).trim() }));
+}
+
+function aprenderCatalogo_(producto, proveedor, modelo) {
+  producto = String(producto || '').trim(); proveedor = String(proveedor || '').trim(); modelo = String(modelo || '').trim();
+  if (!producto || !proveedor || !modelo) return;
+  const igual = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const existe = leerCatalogo_().some(c => igual(c.producto, producto) && igual(c.proveedor, proveedor) && igual(c.modelo, modelo));
+  if (!existe) SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_CATALOGO).appendRow([producto, proveedor, modelo]);
+}
+
+// ───────────────────────── Detección de envíos ─────────────────────────
+
+/** Cada 15 min: busca en Enviados correos con un código ORT-0000 y marca ese trabajo como Enviado. */
+function detectarEnvios() {
+  try { avisarPropuestas_(); } catch (e) { console.error('avisarPropuestas_: ' + e); }
+  const etiqueta = GmailApp.getUserLabelByName(ETIQUETA_PROCESADO) || GmailApp.createLabel(ETIQUETA_PROCESADO);
+  const hilos = GmailApp.search('in:sent subject:ORT- newer_than:7d -label:' + ETIQUETA_PROCESADO, 0, 50);
+  const trabajos = listarTrabajos_();
+  const porId = {};
+  trabajos.forEach(t => porId[t.id] = t);
+  const marcados = [];
+  const yo = Session.getEffectiveUser().getEmail().toLowerCase();
+
+  hilos.forEach(hilo => {
+    hilo.getMessages().forEach(msg => {
+      if (msg.getFrom().toLowerCase().indexOf(yo) === -1) return; // solo los que envía esta cuenta
+      const codigos = (msg.getSubject().match(/ORT-\d{4}/g) || []);
+      codigos.forEach(codigo => {
+        const t = porId[codigo];
+        if (t && ESTADOS_ANTES_DE_ENVIO.indexOf(t.estado) >= 0) {
+          cambiarEstado_(codigo, 'Enviado', msg.getDate());
+          t.estado = 'Enviado';
+          marcados.push(codigo + ' (' + t.iniciales + ' · ' + (t.modelo || t.producto) + ')');
+        }
+      });
+    });
+    hilo.addLabel(etiqueta);
+  });
+
+  if (marcados.length) {
+    notificar_('Protocolo enviado', marcados.length === 1
+      ? marcados[0] + ' marcado como enviado'
+      : marcados.length + ' trabajos marcados como enviados: ' + marcados.join(', '));
+  }
+}
+
+// ───────────────────────── Resumen diario y avisos ─────────────────────────
+
+function resumenDiario() {
+  const diasAviso = Number(leerAjuste_('diasAviso')) || 5;
+  const diasPlazo = Number(leerAjuste_('diasPlazo')) || 7;
+  const activos = listarTrabajos_().filter(t => t.estado !== 'Entregado');
+  if (!activos.length) return;
+
+  const sinEnviar = activos.filter(t => ESTADOS_ANTES_DE_ENVIO.indexOf(t.estado) >= 0 && t.dias !== null);
+  const fuera = sinEnviar.filter(t => t.dias >= diasPlazo);
+  const cerca = sinEnviar.filter(t => t.dias >= diasAviso && t.dias < diasPlazo);
+  const etiqueta = t => t.iniciales + ' · ' + (t.modelo || t.producto) + ' (día ' + t.dias + ')';
+
+  // Avisos individuales de plazo
+  fuera.forEach(t => notificar_('Fuera de plazo', etiqueta(t) + ': el protocolo debería haberse enviado'));
+  cerca.forEach(t => notificar_('Plazo cerca', etiqueta(t) + ': quedan ' + (diasPlazo - t.dias) + ' días'));
+
+  // Resumen general
+  const cuenta = {};
+  activos.forEach(t => cuenta[t.estado] = (cuenta[t.estado] || 0) + 1);
+  const partes = ESTADOS.filter(e => cuenta[e]).map(e => cuenta[e] + ' ' + e.toLowerCase());
+  notificar_('Buenos días', 'Tienes ' + partes.join(', ') + '.');
+}
+
+// ───────────────────────── Notificaciones ─────────────────────────
+
+/** Push con Firebase si está configurado; si no, correo a la propia cuenta. */
+function notificar_(titulo, texto) {
+  const enviados = enviarPush_(titulo, texto);
+  if (!enviados) {
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Ortobel · ' + titulo, texto);
+  }
+}
+
+function registrarDispositivo_(token, descripcion) {
+  if (!token) throw new Error('Falta el token del dispositivo');
+  const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_DISPOSITIVOS);
+  const existentes = h.getLastRow() > 1 ? h.getRange(2, 1, h.getLastRow() - 1, 1).getValues().map(r => r[0]) : [];
+  if (existentes.indexOf(token) === -1) h.appendRow([token, new Date(), descripcion || '']);
+}
+
+/**
+ * Envía la notificación a todos los dispositivos registrados con Firebase Cloud Messaging (API v1).
+ * Necesita en Propiedades del script: FCM_PROYECTO y FCM_CUENTA_SERVICIO (JSON de la cuenta de servicio).
+ * Devuelve el número de dispositivos a los que se envió (0 si no está configurado).
+ */
+function enviarPush_(titulo, texto) {
+  const props = PropertiesService.getScriptProperties();
+  const proyecto = props.getProperty('FCM_PROYECTO');
+  const cuentaJson = props.getProperty('FCM_CUENTA_SERVICIO');
+  if (!proyecto || !cuentaJson) return 0;
+
+  const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_DISPOSITIVOS);
+  if (!h || h.getLastRow() < 2) return 0;
+  const tokens = h.getRange(2, 1, h.getLastRow() - 1, 1).getValues().map(r => r[0]).filter(Boolean);
+  const acceso = tokenFirebase_(JSON.parse(cuentaJson));
+  let ok = 0;
+  tokens.forEach(tokenDispositivo => {
+    const r = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + proyecto + '/messages:send', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + acceso },
+      payload: JSON.stringify({ message: {
+        token: tokenDispositivo,
+        notification: { title: 'Ortobel · ' + titulo, body: texto },
+        webpush: { fcm_options: { link: props.getProperty('URL_APP') || '/' } }
+      } })
+    });
+    if (r.getResponseCode() === 200) ok++;
+  });
+  return ok;
+}
+
+function tokenFirebase_(cuenta) {
+  const cache = CacheService.getScriptCache();
+  const guardado = cache.get('fcm_access');
+  if (guardado) return guardado;
+  const ahora = Math.floor(Date.now() / 1000);
+  const b64 = o => Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, '');
+  const cabecera = b64({ alg: 'RS256', typ: 'JWT' });
+  const cuerpo = b64({
+    iss: cuenta.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token', iat: ahora, exp: ahora + 3600
+  });
+  const firma = Utilities.base64EncodeWebSafe(
+    Utilities.computeRsaSha256Signature(cabecera + '.' + cuerpo, cuenta.private_key)).replace(/=+$/, '');
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: cabecera + '.' + cuerpo + '.' + firma }
+  });
+  const token = JSON.parse(r.getContentText()).access_token;
+  cache.put('fcm_access', token, 3000);
+  return token;
+}
+
+// ───────────────────────── Utilidades ─────────────────────────
+
+function leerAjuste_(clave) {
+  return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_AJUSTES).getRange(AJUSTE[clave]).getValue();
+}
+
+function ajustesPublicos_() {
+  return {
+    diasAviso: Number(leerAjuste_('diasAviso')) || 5,
+    diasPlazo: Number(leerAjuste_('diasPlazo')) || 7,
+    correoOficina: leerAjuste_('correoOficina') || '',
+    correoTaller: leerAjuste_('correoTaller') || '',
+    estados: ESTADOS
+  };
+}
+
+function hoyDate_() { return soloDia_(new Date()); }
+
+function soloDia_(d) {
+  const x = new Date(d);
+  return new Date(x.getFullYear(), x.getMonth(), x.getDate());
+}
+
+// ───────────────────────── Pruebas desde el editor ─────────────────────────
+
+/** Crea un trabajo de prueba. Bórralo después a mano en la hoja (y su carpeta). */
+function probarCrear() {
+  Logger.log(JSON.stringify(crearTrabajo_({
+    iniciales: 'prb', producto: 'Silla de ruedas', proveedor: 'Sunrise Medical', modelo: 'Quickie Iris SE',
+    pendienteDe: 'Elegir ruedas con el paciente', preferencias: 'Prefiere ruedas grandes'
+  }), null, 2));
+}
+
+function probarResumen() { resumenDiario(); }

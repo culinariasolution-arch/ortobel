@@ -101,7 +101,39 @@
              peso: peso ? String(peso).replace(/\s*kg/i, '') : '' };
   }
 
-  const api = { rellenarProtocolo, valoresCabecera };
+  function posicionesMarcas(ficha, seleccion) {
+    const marcas = [], usados = new Set();
+    if (ficha.tipo === 'talla') {
+      const t = (ficha.tallas || []).find(x => x.codigo === seleccion.talla);
+      if (t) {
+        marcas.push(t.marca);
+        if (ficha.marca_codigo) marcas.push(Object.assign({}, ficha.marca_codigo, { texto: t.codigo }));
+      }
+      return marcas;
+    }
+    (seleccion.codigos || []).forEach(codigo => {
+      ficha.apartados.forEach(ap => ap.opciones.forEach(op => {
+        if (op.codigo === codigo && op.marca && !usados.has(codigo + ap.id)) { marcas.push(op.marca); usados.add(codigo + ap.id); }
+      }));
+    });
+    const x = ficha.casillas_extra || {};
+    if (seleccion.anchoFijado && x.ancho_fijado) {
+      const c = x.ancho_fijado.find(a => a.chasis === seleccion.anchoFijado.chasis && a.ancho === seleccion.anchoFijado.ancho);
+      if (c) marcas.push(c);
+    }
+    if (seleccion.longitudReposapies && x.longitud_reposapies) {
+      const c = x.longitud_reposapies.find(a => a.parte === seleccion.longitudReposapies.parte && a.extension === seleccion.longitudReposapies.extension);
+      if (c) marcas.push(c);
+    }
+    if (seleccion.alturaAsiento && x.altura_asiento) {
+      const s = seleccion.alturaAsiento;
+      const c = x.altura_asiento.find(a => a.trasera === s.trasera && a.delantera === s.delantera && a.altura === Number(s.altura));
+      if (c) marcas.push(c);
+    }
+    return marcas;
+  }
+
+  const api = { rellenarProtocolo, valoresCabecera, posicionesMarcas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.OrtobelRelleno = api;
 })(typeof window !== 'undefined' ? window : globalThis);
