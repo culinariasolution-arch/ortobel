@@ -313,14 +313,31 @@ function claseDias(t, dias) {
 
 // ─────────────── Navegación ───────────────
 
+const PESTANAS = { inicio: 'Inicio', trabajos: 'Trabajos', hoja: 'Hoja de medidas', mas: 'Más' };
+const VISTA_PESTANA = { inicio: 'vLista', trabajos: 'vLista', hoja: 'vHoja', mas: 'vMas' };
+estado.pestana = estado.pestana || 'inicio';
+
 function mostrar(vista) {
-  ['vLogin', 'vLista', 'vFicha', 'vRevision', 'vProtocolo', 'vToma'].forEach(v => $(v).classList.toggle('oculto', v !== vista));
-  $('fab').classList.toggle('oculto', vista !== 'vLista');
-  $('btnAtras').classList.toggle('oculto', vista === 'vLogin' || vista === 'vLista');
-  $('btnRecargar').classList.toggle('oculto', vista === 'vLogin');
-  if (vista !== 'vFicha') $('titulo').textContent = 'Ortobel';
+  if (vista === 'vLista' && VISTA_PESTANA[estado.pestana] !== 'vLista') vista = VISTA_PESTANA[estado.pestana];
+  const raiz = ['vLista', 'vHoja', 'vMas'].indexOf(vista) >= 0;
+  ['vLogin', 'vLista', 'vFicha', 'vRevision', 'vProtocolo', 'vToma', 'vHoja', 'vMas'].forEach(v => $(v).classList.toggle('oculto', v !== vista));
+  $('fab').classList.add('oculto');
+  $('barra').classList.toggle('oculto', !raiz);
+  document.querySelector('header').classList.toggle('compacto', !raiz);
+  document.querySelector('header').classList.toggle('oculto', vista === 'vLogin');
+  $('btnAtras').classList.toggle('oculto', raiz || vista === 'vLogin');
+  $('btnRecargar').classList.toggle('oculto', vista !== 'vLista');
+  if (raiz) $('titulo').textContent = PESTANAS[estado.pestana];
+  else if (vista !== 'vFicha') $('titulo').textContent = 'Ortobel';
   $('bannerDemo').classList.toggle('oculto', estado.codigo !== 'demo' || vista === 'vLogin');
   window.scrollTo(0, 0);
+}
+
+function irPestana(p) {
+  estado.pestana = p;
+  document.querySelectorAll('#barra button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === p));
+  if (VISTA_PESTANA[p] === 'vLista') pintarLista();
+  mostrar(VISTA_PESTANA[p]);
 }
 
 function salir() {
@@ -385,16 +402,27 @@ function pintarLista() {
   const trabajos = estado.trabajos.filter(t => !q || [t.id, t.iniciales, t.modelo, t.proveedor, t.producto].join(' ').toLowerCase().includes(q));
   const antiguedad = (a, b) => String(a.fechaToma).localeCompare(String(b.fechaToma)) || String(a.id).localeCompare(String(b.id));
 
+  const inicio = estado.pestana === 'inicio';
+  $('resumen').classList.toggle('oculto', !inicio);
+  $('saludo').classList.toggle('oculto', !inicio);
+  $('inBuscar').classList.toggle('oculto', inicio);
+  const mios = estado.trabajos.filter(t => TURNO_ISABEL.indexOf(estadoDe(t)) >= 0).length;
+  $('badgeInicio').textContent = mios;
+  $('badgeInicio').classList.toggle('oculto', !mios);
+  const h = new Date().getHours();
+  $('saludo').textContent = (h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches') + ', Isabel. ' +
+    (mios ? `Tienes ${mios} cosa${mios === 1 ? '' : 's'} pendiente${mios === 1 ? '' : 's'}.` : 'No tienes nada pendiente.');
   $('resumen').innerHTML = BLOQUES.slice(0, 3).map(bq => {
     const n = estado.trabajos.filter(t => bq.estados.indexOf(estadoDe(t)) >= 0).length;
-    return `<a href="#bloque-${bq.id}"><b>${n}</b><span>${bq.titulo.toLowerCase()}</span></a>`;
+    return `<a href="#bloque-${bq.id}"${bq.id === 'enviados' ? ' data-tab="trabajos"' : ''}><b>${n}</b><span>${bq.titulo.toLowerCase()}</span></a>`;
   }).join('');
 
   if (!estado.trabajos.length) {
-    $('lista').innerHTML = '<div class="vacio">Todavía no hay trabajos.<br>Pulsa + para añadir el primero.</div>';
+    $('lista').innerHTML = '<div class="vacio">Todavía no hay trabajos.<br>Pulsa Nuevo para añadir el primero.</div>';
     return;
   }
-  const html = BLOQUES.map(bq => {
+  const bloques = inicio ? BLOQUES.slice(0, 2) : BLOQUES;
+  const html = bloques.map(bq => {
     let lista = trabajos.filter(t => bq.estados.indexOf(estadoDe(t)) >= 0).sort(antiguedad);
     if (bq.id === 'entregados') lista = lista.reverse().slice(0, q ? 100 : 15); // los entregados, los últimos primero
     if (!lista.length) return bq.id === 'isabel' && !q ? `<h3 class="bloque" id="bloque-${bq.id}">${bq.titulo}</h3><div class="vacio corto">Nada pendiente. 👌</div>` : '';
@@ -1389,6 +1417,12 @@ $('btnProbar').addEventListener('click', () => { $('inCodigo').value = 'demo'; $
 $('btnRecargar').addEventListener('click', async () => { if (await cargar()) toast('Actualizado'); });
 $('btnAtras').addEventListener('click', () => history.back());
 $('fab').addEventListener('click', () => abrirFicha(null));
+$('btnNuevo').addEventListener('click', () => abrirFicha(null));
+$('btnNuevoDesdeHoja').addEventListener('click', () => abrirFicha(null));
+$('resumen').addEventListener('click', e => { const a = e.target.closest('a[data-tab]'); if (a) { e.preventDefault(); irPestana(a.dataset.tab); setTimeout(() => { const b = $('bloque-enviados'); if (b) b.scrollIntoView(); }, 50); } });
+$('barra').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) irPestana(b.dataset.tab); });
+$('btnMasActualizar').addEventListener('click', async () => { if (await cargar()) toast('Actualizado'); });
+$('btnMasSalir').addEventListener('click', () => { if (confirm('¿Cerrar sesión en este móvil?')) salir(); });
 $('btnGuardar').addEventListener('click', guardar);
 $('inFoto').addEventListener('change', alElegirFotos);
 $('btnToma').addEventListener('click', () => abrirToma(estado.actual));

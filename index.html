@@ -176,6 +176,39 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
   .hoja-taller td:last-child{text-align:right}
   .anotaciones{margin:0;padding-left:18px;font-size:15px}
   .anotaciones li{margin:4px 0}
+
+/* v16: aspecto de app */
+header{background:var(--fondo);color:var(--texto);padding:calc(env(safe-area-inset-top) + 10px) 16px 8px}
+header h1{font-size:28px;font-weight:700;letter-spacing:-.3px}
+header.compacto h1{font-size:18px;font-weight:600;text-align:center}
+header button{color:var(--p);font-size:26px}
+header button:active{background:rgba(15,118,110,.1)}
+header.compacto{background:rgba(240,253,250,.96);border-bottom:1px solid var(--borde)}
+main{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:7;background:rgba(255,255,255,.97);border-top:1px solid var(--borde);display:flex;justify-content:space-around;align-items:flex-end;padding:6px 4px calc(env(safe-area-inset-bottom) + 6px)}
+.barra button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#8A9A98;padding:4px 0;cursor:pointer;position:relative}
+.barra button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.barra button.on{color:var(--p);font-weight:600}
+.barra .num-badge{position:absolute;top:0;left:calc(50% + 6px);background:#D85A30;color:#fff;font-size:11px;font-weight:700;border-radius:9px;min-width:18px;height:18px;line-height:18px;padding:0 5px}
+.barra .mas-nuevo{margin-top:-26px}
+.barra .mas-nuevo span.circ{width:58px;height:58px;border-radius:50%;background:var(--p);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(15,118,110,.35);border:4px solid #fff}
+.barra .mas-nuevo svg{stroke:#fff;width:28px;height:28px;stroke-width:2.4}
+.barra .mas-nuevo{color:var(--p)}
+.saludo{font-size:15px;color:var(--gris);margin:-4px 4px 14px}
+.resumen a{border-radius:16px;padding:12px 14px}
+.tarjeta{border-radius:16px;padding:14px 16px;box-shadow:0 1px 2px rgba(19,78,74,.05)}
+.lista-opc{background:#fff;border:1px solid var(--borde);border-radius:16px;overflow:hidden;margin-bottom:16px}
+.lista-opc a,.lista-opc button{display:flex;align-items:center;gap:12px;width:100%;padding:15px 16px;background:none;border:0;border-bottom:1px solid var(--borde);text-decoration:none;color:var(--texto);font-size:16px;text-align:left;cursor:pointer}
+.lista-opc>*:last-child{border-bottom:0}
+.lista-opc .ico{width:34px;height:34px;border-radius:9px;background:#E1F5EE;display:flex;align-items:center;justify-content:center;flex:none}
+.lista-opc .ico svg{width:20px;height:20px;stroke:var(--p);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lista-opc .txt{flex:1}
+.lista-opc small{display:block;color:var(--gris);font-size:13px;margin-top:2px}
+.lista-opc .flecha{color:#B4C4C1;font-size:20px}
+.lista-opc .peligro{color:var(--rojo)}
+.titulo-sec{font-size:13px;color:var(--gris);text-transform:uppercase;letter-spacing:.5px;margin:4px 8px 6px}
+.hoja-prev{background:#fff;border:1px solid var(--borde);border-radius:16px;padding:18px;text-align:center;margin-bottom:16px}
+.hoja-prev p{color:var(--gris);font-size:14px;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -203,9 +236,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
   <!-- Pantalla: lista -->
   <section id="vLista" class="oculto">
     <div id="avisoOffline" class="offline oculto">Sin conexión. Estás viendo los datos de la última vez.</div>
+    <div class="saludo" id="saludo"></div>
     <div class="resumen" id="resumen"></div>
     <input class="buscar" id="inBuscar" type="search" placeholder="Buscar por iniciales, modelo o código">
-    <a class="enlace-hoja" href="hoja-medidas.pdf" target="_blank" rel="noopener">🖨️ Imprimir hoja de toma de medidas</a>
     <div class="filtros oculto" id="filtros">
       <button data-f="activos" class="activo">Activos</button>
       <button data-f="sinEnviar">Sin enviar</button>
@@ -214,6 +247,31 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
       <button data-f="todos">Todos</button>
     </div>
     <div id="lista"></div>
+  </section>
+
+  <section id="vHoja" class="oculto">
+    <div class="hoja-prev">
+      <svg viewBox="0 0 24 24" style="width:44px;height:44px;stroke:var(--p);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>
+      <h2 style="margin:6px 0 0;font-size:18px">Hoja de toma de medidas</h2>
+      <p>Un folio A4 por paciente. Rellénala en la visita y luego súbele una foto al trabajo, o escribe las medidas directamente en la app.</p>
+    </div>
+    <div class="lista-opc">
+      <a href="hoja-medidas.pdf" target="_blank" rel="noopener"><span class="ico"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></span><span class="txt">Imprimir la hoja<small>Abre el PDF para imprimir o guardar</small></span><span class="flecha">›</span></a>
+      <button id="btnNuevoDesdeHoja"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="txt">Nuevo trabajo<small>Para subir la foto o rellenar la toma</small></span><span class="flecha">›</span></button>
+    </div>
+  </section>
+
+  <section id="vMas" class="oculto">
+    <div class="titulo-sec">Datos</div>
+    <div class="lista-opc">
+      <button id="btnMasActualizar"><span class="ico"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></span><span class="txt">Actualizar<small id="txtActualizado">Trae los últimos cambios</small></span></button>
+      <a id="lnkHojaDatos" href="https://docs.google.com/spreadsheets/d/1ZjkKKm5CSjaS5LbnnE7SouEMcCUlDHB_BOJHmpayxvg" target="_blank" rel="noopener"><span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span class="txt">Abrir la hoja de datos<small>Ortobel - Datos, en Google Sheets</small></span><span class="flecha">›</span></a>
+    </div>
+    <div class="titulo-sec">Cuenta</div>
+    <div class="lista-opc">
+      <button id="btnMasSalir"><span class="ico" style="background:var(--rojo-bg)"><svg viewBox="0 0 24 24" style="stroke:var(--rojo)"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg></span><span class="txt peligro">Cerrar sesión en este móvil<small>Habrá que volver a poner la contraseña</small></span></button>
+    </div>
+    <p style="text-align:center;color:var(--gris);font-size:12px" id="txtVersion">Ortobel</p>
   </section>
 
   <!-- Pantalla: nuevo / detalle -->
@@ -306,6 +364,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
   </section>
 </main>
 
+<nav class="barra oculto" id="barra">
+  <button data-tab="inicio" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Inicio</span><b class="num-badge oculto" id="badgeInicio"></b></button>
+  <button data-tab="trabajos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>Trabajos</span></button>
+  <button class="mas-nuevo" id="btnNuevo" aria-label="Nuevo trabajo"><span class="circ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span>Nuevo</span></button>
+  <button data-tab="hoja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Hoja</span></button>
+  <button data-tab="mas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg><span>Más</span></button>
+</nav>
 <button class="fab oculto" id="fab" aria-label="Nuevo trabajo">+</button>
 <div class="cargando oculto" id="cargando"><div class="spinner"></div></div>
 
