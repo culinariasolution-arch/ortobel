@@ -330,8 +330,28 @@ function mostrar(vista) {
   if (raiz) $('titulo').textContent = PESTANAS[estado.pestana];
   else if (vista !== 'vFicha') $('titulo').textContent = 'Ortobel';
   $('bannerDemo').classList.toggle('oculto', estado.codigo !== 'demo' || vista === 'vLogin');
+  permitirZoom(vista === 'vToma');
   window.scrollTo(0, 0);
 }
+
+// Sin zoom en toda la app (como una app nativa), salvo en la toma de medidas
+const VIEWPORT_SIN_ZOOM = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+const VIEWPORT_CON_ZOOM = 'width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover';
+function permitirZoom(si) {
+  if (!si && document.body.classList.contains('con-zoom')) {
+    // Al salir de la toma se deshace el zoom que hubiera
+    $('metaViewport').setAttribute('content', VIEWPORT_SIN_ZOOM.replace('maximum-scale=1', 'maximum-scale=1.0001'));
+  }
+  document.body.classList.toggle('con-zoom', si);
+  $('metaViewport').setAttribute('content', si ? VIEWPORT_CON_ZOOM : VIEWPORT_SIN_ZOOM);
+}
+// Safari en iPhone a veces ignora user-scalable=no: se bloquea el gesto de pellizco a mano
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => {
+  if (!document.body.classList.contains('con-zoom')) e.preventDefault();
+}, { passive: false }));
+document.addEventListener('touchmove', e => {
+  if (e.touches.length > 1 && !document.body.classList.contains('con-zoom')) e.preventDefault();
+}, { passive: false });
 
 function irPestana(p) {
   estado.pestana = p;

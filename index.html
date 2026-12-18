@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" id="metaViewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0F766E">
 <title>Ortobel</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -178,6 +178,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--p-claro);border-
   .anotaciones li{margin:4px 0}
 
 /* v16: aspecto de app */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+input,select,textarea{font-size:16px}
+body.con-zoom,body.con-zoom *{touch-action:auto}
 header{background:var(--fondo);color:var(--texto);padding:calc(env(safe-area-inset-top) + 10px) 16px 8px}
 header h1{font-size:28px;font-weight:700;letter-spacing:-.3px}
 header.compacto h1{font-size:18px;font-weight:600;text-align:center}
