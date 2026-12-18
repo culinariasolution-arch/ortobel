@@ -1,6 +1,7 @@
 /* Ortobel · Toma de medidas rellenada en la app (alternativa a la hoja de papel + foto).
- * Mismos campos que la hoja impresa. Se guarda sola en el móvil mientras se escribe (sirve sin cobertura)
- * y, al enviarla, se sube a la carpeta del trabajo como "Toma <ID> <fecha>.json" para que Claude la lea.
+ * Mismos campos que la hoja impresa. Se guarda sola mientras se escribe: en el móvil al momento (sirve sin
+ * cobertura) y en la carpeta del trabajo ("Toma <ID>.json") a los pocos segundos, para verla desde cualquier móvil.
+ * Claude solo la usa cuando está enviada.
  */
 'use strict';
 
@@ -46,7 +47,35 @@ const TOMA_PREFS = [
 const toma = { id: null, datos: null };
 const claveToma = id => 'ortobel_toma_' + id;
 
-function tomaVacia() { return { medidas: {}, datos: {}, prefs: {}, otros: {}, observaciones: '', enviada: '', pendienteSubir: false }; }
+function tomaVacia() { return { medidas: {}, datos: {}, prefs: {}, otros: {}, observaciones: '', enviada: '', pendienteSubir: false, modificada: '' }; }
+
+/** Datos que se guardan en Drive (sin los campos de control del móvil). */
+function tomaServidor(t, d, enviada) {
+  return { trabajo: t.id, iniciales: t.iniciales, origen: 'app', modificada: d.modificada || new Date().toISOString(),
+    enviada: !!enviada, enviadaEl: d.enviada || '', medidas: d.medidas, datos: d.datos, preferencias: d.prefs, otros: d.otros, observaciones: d.observaciones };
+}
+
+/** Pasa una toma leída de Drive al formato del móvil. */
+function tomaDesdeServidor(x) {
+  return { medidas: x.medidas || {}, datos: x.datos || {}, prefs: x.preferencias || {}, otros: x.otros || {}, observaciones: x.observaciones || '',
+    enviada: x.enviada ? (x.enviadaEl || 'sí') : '', pendienteSubir: false, modificada: x.modificada || x.guardada || '' };
+}
+
+/** Trae la versión de Drive y se queda con la más reciente. Devuelve true si ha cambiado algo. */
+async function sincronizarToma(t) {
+  if (!t) return false;
+  let x = null;
+  try { x = (await api('leerToma', { id: t.id })).toma; } catch (e) { return false; }
+  const local = leerTomaLocal(t.id);
+  if (local && local.pendienteSubir) { // lo del móvil aún no ha subido: manda lo del móvil
+    try { await api('guardarToma', { id: t.id, toma: tomaServidor(t, local, !!local.enviada) }); local.pendienteSubir = false; guardarTomaLocal(t.id, local); } catch (e) { /* sigue pendiente */ }
+    return false;
+  }
+  if (!x) return false;
+  if (local && String(local.modificada || '') >= String(x.modificada || '')) return false;
+  guardarTomaLocal(t.id, tomaDesdeServidor(x));
+  return true;
+}
 
 function leerTomaLocal(id) {
   try { return JSON.parse(almacen.leer(claveToma(id), 'null')); } catch (e) { return null; }
@@ -59,7 +88,7 @@ function chips(grupo, id, opciones, varias, valor) {
     opciones.map(o => `<button type="button" class="${sel.indexOf(o) >= 0 ? 'on' : ''}" data-v="${esc(o)}">${esc(o)}</button>`).join('') + '</div>';
 }
 
-function abrirToma(t) {
+function abrirToma(t, repintando) {
   const id = t ? t.id : 'nuevo';
   toma.id = id;
   toma.datos = leerTomaLocal(id) || tomaVacia();
@@ -99,7 +128,7 @@ function abrirToma(t) {
       <textarea id="tomaObs" placeholder="Lo que escribirías al margen de la hoja">${esc(d.observaciones || '')}</textarea>
     </div>
     <button class="btn btn-p" id="btnEnviarToma">${t ? 'Guardar y enviar a Claude' : 'Guardar (se envía al crear el trabajo)'}</button>
-    <p class="aviso" style="text-align:center" id="tomaEstado">${d.enviada ? 'Enviada el ' + esc(d.enviada) + (d.pendienteSubir ? ' · pendiente de subir' : '') : 'Sin enviar todavía'}</p>`;
+    <p class="aviso" style="text-align:center" id="tomaEstado">${esc(estadoTomaTexto(d))}</p>`;
 
   const v = $('vToma');
   v.querySelectorAll('input[data-med]').forEach(i => i.addEventListener('input', () => { d.medidas[i.dataset.med] = numero(i.value); cambiada(); }));
@@ -123,9 +152,14 @@ function abrirToma(t) {
   }));
   $('btnEnviarToma').addEventListener('click', () => enviarToma(t));
   avisosToma();
-  history.pushState({ toma: true }, '');
-  mostrar('vToma');
-  $('titulo').textContent = 'Toma de medidas';
+  if (!repintando) {
+    history.pushState({ toma: true }, '');
+    mostrar('vToma');
+    $('titulo').textContent = 'Toma de medidas';
+    if (t) sincronizarToma(t).then(cambio => {
+      if (cambio && toma.id === t.id && !$('vToma').classList.contains('oculto')) { abrirToma(t, true); toast('Toma actualizada con la última versión'); }
+    });
+  }
 }
 
 function numero(s) {
@@ -133,10 +167,33 @@ function numero(s) {
   return n === '' ? '' : (isNaN(Number(n)) ? s : Number(n));
 }
 
-let tomaTimer;
+let tomaTimer, tomaTimerServidor;
 function cambiada() {
+  toma.datos.modificada = new Date().toISOString();
   clearTimeout(tomaTimer);
   tomaTimer = setTimeout(() => { guardarTomaLocal(toma.id, toma.datos); avisosToma(); }, 300);
+  if (toma.id === 'nuevo') return;
+  toma.datos.pendienteSubir = true;
+  clearTimeout(tomaTimerServidor);
+  tomaTimerServidor = setTimeout(guardarEnDrive, 4000);
+}
+
+async function guardarEnDrive() {
+  const id = toma.id, d = toma.datos;
+  const t = estado.trabajos.find(x => x.id === id);
+  if (!t) return;
+  try {
+    await api('guardarToma', { id, toma: tomaServidor(t, d, !!d.enviada) });
+    d.pendienteSubir = false;
+  } catch (e) { d.pendienteSubir = true; }
+  guardarTomaLocal(id, d);
+  const st = $('tomaEstado');
+  if (st && toma.id === id) st.textContent = estadoTomaTexto(d);
+}
+
+function estadoTomaTexto(d) {
+  return (d.enviada ? 'Enviada a Claude el ' + d.enviada : 'Sin enviar a Claude todavía') +
+    (d.pendienteSubir ? ' · guardada en este móvil, se subirá con cobertura' : ' · guardada para todos los móviles');
 }
 
 /** Avisos suaves: medidas clave vacías y números que parecen raros. */
@@ -155,19 +212,12 @@ function avisosToma() {
   $('tomaAvisos').classList.toggle('alerta-suave', av.length > 0);
 }
 
-function tomaParaEnviar(t) {
-  const d = toma.datos;
-  return Object.assign({ trabajo: t ? t.id : '', iniciales: t ? t.iniciales : '', fecha: new Date().toISOString(), origen: 'app' },
-    { medidas: d.medidas, datos: d.datos, preferencias: d.prefs, otros: d.otros, observaciones: d.observaciones });
-}
-
 async function subirToma(t, d) {
-  const json = JSON.stringify(tomaParaEnviar(t), null, 1);
-  const b64 = btoa(unescape(encodeURIComponent(json)));
-  const ahora = new Date();
-  const sello = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')} ${String(ahora.getHours()).padStart(2, '0')}-${String(ahora.getMinutes()).padStart(2, '0')}`;
-  await api('subirFoto', { id: t.id, nombre: `Toma ${t.id} ${sello}.json`, mime: 'application/json', datos: b64 });
-  d.enviada = `${sello.slice(8, 10)}/${sello.slice(5, 7)} ${sello.slice(11).replace('-', ':')}`;
+  const a = new Date();
+  const enviada = `${String(a.getDate()).padStart(2, '0')}/${String(a.getMonth() + 1).padStart(2, '0')} ${String(a.getHours()).padStart(2, '0')}:${String(a.getMinutes()).padStart(2, '0')}`;
+  d.modificada = d.modificada || a.toISOString();
+  await api('guardarToma', { id: t.id, toma: tomaServidor(t, Object.assign({}, d, { enviada }), true) });
+  d.enviada = enviada;
   d.pendienteSubir = false;
 }
 
@@ -184,7 +234,9 @@ async function enviarToma(t) {
     toast('Toma enviada a Claude');
     history.back();
   } catch (e) {
-    d.enviada = d.enviada || 'sin cobertura'; d.pendienteSubir = true;
+    const a = new Date();
+    d.enviada = `${String(a.getDate()).padStart(2, '0')}/${String(a.getMonth() + 1).padStart(2, '0')} ${String(a.getHours()).padStart(2, '0')}:${String(a.getMinutes()).padStart(2, '0')}`;
+    d.pendienteSubir = true;
     guardarTomaLocal(t.id, d);
     toast('Sin conexión: queda guardada y se enviará sola cuando haya cobertura');
     history.back();
@@ -209,8 +261,11 @@ async function reintentarTomas() {
   for (const t of estado.trabajos) {
     const d = leerTomaLocal(t.id);
     if (!d || !d.pendienteSubir) continue;
-    toma.id = t.id; toma.datos = d;
-    try { await subirToma(t, d); guardarTomaLocal(t.id, d); toast('Toma de ' + t.iniciales + ' enviada'); } catch (e) { return; }
+    try {
+      await api('guardarToma', { id: t.id, toma: tomaServidor(t, d, !!d.enviada) });
+      d.pendienteSubir = false; guardarTomaLocal(t.id, d);
+      if (d.enviada) toast('Toma de ' + t.iniciales + ' enviada');
+    } catch (e) { return; }
   }
 }
 
@@ -218,5 +273,5 @@ function resumenToma(t) {
   const d = leerTomaLocal(t ? t.id : 'nuevo');
   if (!d) return '';
   const n = Object.values(d.medidas || {}).filter(x => x !== '' && x != null).length;
-  return `${n} medida${n === 1 ? '' : 's'} · ${d.enviada ? (d.pendienteSubir ? 'pendiente de subir' : 'enviada ' + d.enviada) : 'sin enviar'}`;
+  return `${n} medida${n === 1 ? '' : 's'} · ${d.enviada ? 'enviada ' + d.enviada : 'sin enviar'}${d.pendienteSubir ? ' · se subirá con cobertura' : ''}`;
 }

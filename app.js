@@ -211,6 +211,8 @@ function apiDemo(accion, d) {
     (estado.fotosDemo[d.id] = estado.fotosDemo[d.id] || []).push(f);
     return { ok: true, foto: f };
   }
+  if (accion === 'leerToma') return { ok: true, toma: (estado.tomasDemo || {})[d.id] || null };
+  if (accion === 'guardarToma') { (estado.tomasDemo = estado.tomasDemo || {})[d.id] = Object.assign({}, d.toma, { guardada: ahora() }); return { ok: true, toma: { guardada: ahora(), enviada: !!d.toma.enviada } }; }
   if (accion === 'listarFotos') return { ok: true, fotos: (estado.fotosDemo[d.id] || []).filter(f => /^data:image/.test(f.url)) };
   const pasar = (t, e) => { t.estado = e; t.actualizado = ahora(); guardarBd(); return { ok: true, trabajo: t }; };
   if (accion === 'elegirSilla') {
@@ -1391,10 +1393,13 @@ $('btnGuardar').addEventListener('click', guardar);
 $('inFoto').addEventListener('change', alElegirFotos);
 $('btnToma').addEventListener('click', () => abrirToma(estado.actual));
 
-function pintarResumenToma() {
-  const r = resumenToma(estado.actual);
+function pintarResumenToma(sinSincronizar) {
+  const t = estado.actual;
+  const r = resumenToma(t);
   $('resumenToma').textContent = r ? 'Toma en la app: ' + r : '';
   $('btnToma').textContent = r ? 'Ver o completar la toma en la app' : 'Rellenar la toma en la app';
+  // Trae la toma de Drive por si se rellenó en otro móvil
+  if (t && !sinSincronizar) sincronizarToma(t).then(c => { if (c && estado.actual && estado.actual.id === t.id) pintarResumenToma(true); });
 }
 $('btnRevisar').addEventListener('click', abrirRevision);
 $('btnGuardarRevision').addEventListener('click', () => guardarRevision().catch(e => toast('No se ha podido guardar: ' + e.message)));
