@@ -422,6 +422,7 @@ function pintarLista() {
   const trabajos = estado.trabajos.filter(t => !q || [t.id, t.iniciales, t.modelo, t.proveedor, t.producto].join(' ').toLowerCase().includes(q));
   const antiguedad = (a, b) => String(a.fechaToma).localeCompare(String(b.fechaToma)) || String(a.id).localeCompare(String(b.id));
 
+  if (estado.ajustes && estado.ajustes.urlHoja) $('lnkHojaDatos').href = estado.ajustes.urlHoja;
   const inicio = estado.pestana === 'inicio';
   $('resumen').classList.toggle('oculto', !inicio);
   $('saludo').classList.toggle('oculto', !inicio);
